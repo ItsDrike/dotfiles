@@ -6,7 +6,7 @@ swayimg.viewer.text = {}
 
 -- Start at 100% unless that would exceed the window, then fit the image
 swayimg.viewer.default_scale = "optimal"
-swayimg.viewer.autocenter = false
+swayimg.viewer.autopos = "free"
 
 -- Include sibling images when Swayimg is opened with one image file
 swayimg.imagelist.adjacent = true
@@ -17,12 +17,20 @@ local function zoom_by(factor)
   swayimg.viewer.set_abs_scale(scale + scale * factor, mouse.x, mouse.y)
 end
 
--- Zoom without a modifier, centered on the pointer
-swayimg.viewer.on_mouse("ScrollUp", function()
-  zoom_by(0.1)
-end)
-swayimg.viewer.on_mouse("ScrollDown", function()
-  zoom_by(-0.1)
+-- Zoom without a modifier, centered on the pointer; pan horizontally
+swayimg.viewer.on_scroll(function(kmods, horizontal, vertical)
+  if kmods == "" or kmods == "Ctrl" then
+    if vertical ~= 0 then
+      zoom_by(-vertical / 10)
+    end
+    if kmods == "" and horizontal ~= 0 then
+      local position = swayimg.viewer.get_position()
+      swayimg.viewer.set_abs_position(position.x + math.floor(horizontal * 50), position.y)
+    end
+  else
+    local position = swayimg.viewer.get_position()
+    swayimg.viewer.set_abs_position(position.x + math.floor(horizontal * 50), position.y + math.floor(vertical * 50))
+  end
 end)
 
 -- Keypad + does not report Shift on this keyboard layout
