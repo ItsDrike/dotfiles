@@ -1,0 +1,15 @@
+[Unit]
+Description=Apply user actions for the active power profile
+Requisite=graphical-session.target
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/power-profile-actions
+Restart=on-failure
+RestartSec=5
+Slice=background-graphical.slice
+
+[Install]
+WantedBy=graphical-session.target

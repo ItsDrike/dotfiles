@@ -1,0 +1,123 @@
+#!/usr/bin/python
+"""Apply user scripts when the system power profile changes."""
+
+import os
+import signal
+import subprocess
+from pathlib import Path
+
+from gi.repository import Gio, GLib, GLibUnix
+
+BUS_NAME = "org.freedesktop.UPower.PowerProfiles"
+OBJECT_PATH = "/org/freedesktop/UPower/PowerProfiles"
+INTERFACE = "org.freedesktop.UPower.PowerProfiles"
+PROFILES = {"power-saver", "balanced", "performance"}
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "power-profile-actions"
+
+
+class Watcher:
+    def __init__(self):
+        self.running = None
+        self.pending = False
+        self.profile = None
+
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        self.bus.connect("closed", self.bus_closed)
+        self.bus.signal_subscribe(
+            BUS_NAME,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            OBJECT_PATH,
+            INTERFACE,
+            Gio.DBusSignalFlags.NONE,
+            self.changed,
+        )
+        Gio.bus_watch_name_on_connection(
+            self.bus,
+            BUS_NAME,
+            Gio.BusNameWatcherFlags.AUTO_START,
+            self.appeared,
+            self.vanished,
+        )
+        GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, self.reload)
+
+    def bus_closed(self, _bus, _remote_peer_vanished, error):
+        print(f"System D-Bus connection closed: {error}", flush=True)
+        os._exit(1)  # Let systemd restart the watcher with a fresh connection.
+
+    def appeared(self, _bus, _name, _owner):
+        self.refresh()
+
+    def vanished(self, _bus, _name):
+        self.profile = None
+        print("Power profiles service unavailable; waiting for it to return", flush=True)
+
+    def changed(self, _bus, _sender, _path, _interface, _signal, parameters):
+        _interface_name, changed, invalidated = parameters.unpack()
+        if "ActiveProfile" in changed or "ActiveProfile" in invalidated:
+            self.refresh()
+
+    def reload(self, *_args):
+        self.refresh()
+        return GLib.SOURCE_CONTINUE
+
+    def refresh(self):
+        try:
+            result = self.bus.call_sync(
+                BUS_NAME,
+                OBJECT_PATH,
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                GLib.Variant("(ss)", (INTERFACE, "ActiveProfile")),
+                GLib.VariantType.new("(v)"),
+                Gio.DBusCallFlags.NONE,
+                5000,
+                None,
+            )
+            profile = result.unpack()[0]
+        except GLib.Error as error:
+            self.profile = None
+            print(f"Cannot read power profile: {error}", flush=True)
+            return
+
+        if profile not in PROFILES:
+            self.profile = None
+            print(f"Ignoring unknown power profile: {profile!r}", flush=True)
+            return
+
+        self.profile = profile
+        self.pending = True
+        self.apply_pending()
+
+    def apply_pending(self):
+        if self.running is not None or not self.pending or self.profile is None:
+            return
+
+        self.pending = False
+        script = CONFIG / (self.profile + ".sh")
+        print(f"Applying {self.profile} using {script}", flush=True)
+
+        try:
+            self.running = subprocess.Popen([str(script)])
+        except OSError as error:
+            print(f"Cannot run {script}: {error}", flush=True)
+            return
+
+        GLib.timeout_add(200, self.check_child)
+
+    def check_child(self):
+        result = self.running.poll()
+        if result is None:
+            return GLib.SOURCE_CONTINUE
+
+        if result:
+            print(f"Profile script exited with status {result}", flush=True)
+
+        self.running = None
+        self.apply_pending()
+        return GLib.SOURCE_REMOVE
+
+
+if __name__ == "__main__":
+    watcher = Watcher()
+    GLib.MainLoop().run()
