@@ -1,6 +1,8 @@
 {
   "apiKeyHelper": "pass show homelab/cli-proxy-api/api-key-personal",
   "env": {
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_TELEMETRY": "1",
     "ANTHROPIC_BASE_URL": "http://ai.home.arpa",
     "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1",
     "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "500000"
