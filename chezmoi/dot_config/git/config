@@ -75,6 +75,7 @@
 
     review = "!tuicr -w"
     release = "!~/.config/git/scripts/release.py"
+    identity = "!bash ~/.config/git/scripts/identity.sh"
 
     undo = "reset --soft HEAD~"
     redo = "reset HEAD@{1}"
