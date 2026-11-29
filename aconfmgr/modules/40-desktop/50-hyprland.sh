@@ -1,6 +1,9 @@
 # Hyprland is the Wayland compositor for graphical sessions.
 AddPackage hyprland
 
+# Hyprland-native screen locker; its user configuration is managed by Chezmoi.
+AddPackage hyprlock
+
 # Lightweight Hyprland-native wallpaper daemon. Its user configuration and
 # UWSM-managed service are deployed through Chezmoi.
 AddPackage hyprpaper

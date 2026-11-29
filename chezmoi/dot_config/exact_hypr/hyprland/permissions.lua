@@ -25,3 +25,13 @@ hl.permission({
     type = "screencopy",
     mode = "allow",
 })
+
+-- Hyprlock supports blurring the screen as the background.
+-- Even when this option is not enabled, it requests the permission.
+-- Deny it explicitly to avoid the annoying prompt, I do not use the
+-- feature.
+hl.permission({
+    binary = "/usr/bin/hyprlock",
+    type = "screencopy",
+    mode = "deny",
+})
