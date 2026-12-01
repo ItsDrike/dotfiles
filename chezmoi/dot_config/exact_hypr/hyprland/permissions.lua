@@ -26,12 +26,15 @@ hl.permission({
     mode = "allow",
 })
 
--- Hyprlock supports blurring the screen as the background.
--- Even when this option is not enabled, it requests the permission.
--- Deny it explicitly to avoid the annoying prompt, I do not use the
--- feature.
+-- Allow Hyprlock to capture the screen.
+-- This is mainly needed to support showing a blurred screen the background.
+-- Even with this option disabled though, Hyprlock still requests this
+-- permission, and uses screenopy as a buffer/cache when Hyprlock is stopping.
+-- The permission isn't required, but without it, this buffer that is meant to
+-- make things more seamless is a black screen, which makes the transition
+-- visually disturbing. Just give it screencopy access.
 hl.permission({
     binary = "/usr/bin/hyprlock",
     type = "screencopy",
-    mode = "deny",
+    mode = "allow",
 })
