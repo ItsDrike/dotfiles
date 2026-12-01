@@ -1,0 +1,11 @@
+[Unit]
+Description=Hyprland screen locker
+Requisite=graphical-session.target
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/hyprlock
+Restart=on-failure
+Slice=session-graphical.slice

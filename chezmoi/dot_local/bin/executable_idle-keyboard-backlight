@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-}" in
+  save|restore) action=$1 ;;
+  *) printf 'Usage: %s save|restore\n' "${0##*/}" >&2; exit 2 ;;
+esac
+
+for path in /sys/class/leds/*::kbd_backlight; do
+  [[ -e $path ]] || continue
+  device=${path##*/}
+  if [[ $action == save ]]; then
+    brightnessctl --device "$device" --save set 0
+  else
+    brightnessctl --device "$device" --restore
+  fi
+done

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${1:-toggle}" in
+  toggle)
+    if systemctl --user is-active --quiet idle-inhibit.service; then
+      systemctl --user stop idle-inhibit.service
+      notify-send 'Idle actions' 'Enabled'
+    else
+      systemctl --user start idle-inhibit.service
+      notify-send 'Idle actions' 'Inhibited'
+    fi
+    ;;
+  *)
+    printf 'Usage: %s [toggle]\n' "${0##*/}" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,9 @@
+[Unit]
+Description=Temporarily inhibit idle actions
+PartOf=graphical-session.target
+Requisite=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=idle --who=toggle-idle "--why=Idle actions disabled" /usr/bin/sleep infinity
+Slice=session-graphical.slice

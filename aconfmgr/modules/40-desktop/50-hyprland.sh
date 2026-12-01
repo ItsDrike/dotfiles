@@ -4,6 +4,13 @@ AddPackage hyprland
 # Hyprland-native screen locker; its user configuration is managed by Chezmoi.
 AddPackage hyprlock
 
+# Resume hook for refreshing the blue-light filter after sleep.
+AddPackage hypridle
+CreateLink \
+  /etc/systemd/user/graphical-session.target.wants/hypridle.service \
+  /usr/lib/systemd/user/hypridle.service
+CopyFile /etc/systemd/user/hypridle.service.d/10-uwsm.conf
+
 # Lightweight Hyprland-native wallpaper daemon. Its user configuration and
 # UWSM-managed service are deployed through Chezmoi.
 AddPackage hyprpaper

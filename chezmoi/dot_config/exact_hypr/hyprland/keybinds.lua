@@ -163,6 +163,10 @@ hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true 
 hl.bind("SUPER + period", hl.dsp.exec_cmd("swaync-client --toggle-panel --skip-wait"))
 hl.bind("SUPER + SHIFT + D", toggle_notification_dnd)
 
+-- Session locking and idle inhibition
+hl.bind("SUPER + CTRL + L", hl.dsp.exec_cmd("loginctl lock-session"))
+hl.bind("SUPER + SHIFT + T", hl.dsp.exec_cmd("~/.local/bin/toggle-idle"))
+
 -- Brightness control. `backlight` targets the internal display's backlight
 -- device (resolved at runtime) instead of brightnessctl's default selection.
 hl.bind("SUPER + Right", hl.dsp.exec_cmd("backlight -n2 set 5%+"), { repeating = true, locked = true })
