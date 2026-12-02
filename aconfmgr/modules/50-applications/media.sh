@@ -9,3 +9,11 @@ AddPackage yt-dlp
 
 # Lightweight Wayland-native image viewer with a borderless, image-only mode.
 AddPackage swayimg
+
+# For sailing the high seas.
+#
+# (Includes a bin wrapper that adds a path override to prevent creating
+# ~/.stremio-server in the home dir and follow XDG Base Dir instead.)
+AddPackage --foreign stremio-linux-shell
+CopyFile /usr/local/bin/stremio 755
+CopyFile /usr/local/share/applications/com.stremio.Stremio.desktop
