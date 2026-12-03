@@ -43,6 +43,20 @@ Scope {
       color: "#585b70"
     }
 
+    Modules.BatteryWidget {
+      id: battery
+      Layout.fillHeight: true
+    }
+
+    Rectangle {
+      visible: battery.visible
+      Layout.preferredWidth: 1
+      Layout.preferredHeight: 16
+      Layout.leftMargin: 3
+      Layout.rightMargin: 3
+      color: "#585b70"
+    }
+
     Modules.ClockWidget { Layout.fillHeight: true }
   }
 

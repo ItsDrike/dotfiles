@@ -11,6 +11,19 @@ import Quickshell
  * See <https://www.nerdfonts.com/cheat-sheet>
  */
 Singleton {
+  readonly property string batteryEmpty: "\udb80\udc7a"
+  readonly property string battery10: "\udb80\udc7b"
+  readonly property string battery20: "\udb80\udc7c"
+  readonly property string battery30: "\udb80\udc7d"
+  readonly property string battery40: "\udb80\udc7e"
+  readonly property string battery50: "\udb80\udc7f"
+  readonly property string battery60: "\udb80\udc80"
+  readonly property string battery70: "\udb80\udc81"
+  readonly property string battery80: "\udb80\udc82"
+  readonly property string batteryFull: "\udb80\udc79"
+  readonly property string charging: "\uf0e7"
+  readonly property string plug: "\uf1e6"
+  readonly property string warning: "\uf071"
   readonly property string clock: "\uf017"
   readonly property string microphone: "\uf130"
   readonly property string microphoneMuted: "\udb80\udf6d"
