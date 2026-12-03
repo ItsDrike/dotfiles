@@ -19,6 +19,7 @@ RowLayout {
       required property SystemTrayItem modelData
 
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+      hoverColor: "#d92b2b65"
       wheelEnabled: true
       Layout.fillHeight: true
 
@@ -39,20 +40,26 @@ RowLayout {
           modelData.scroll(event.angleDelta.x / 120, true)
       }
 
-      IconImage {
-        id: icon
-        source: item.modelData.icon
-        implicitSize: 18
+      Item {
+        implicitWidth: 22
+        implicitHeight: 22
+
+        IconImage {
+          id: icon
+          anchors.centerIn: parent
+          source: item.modelData.icon
+          implicitSize: 18
+        }
       }
 
-      property var menuAnchor: QsMenuAnchor {
+      property var menuAnchor: TrayMenu {
         id: menu
         menu: item.modelData.menu
         anchor {
           item: icon
           edges: Edges.Left | Edges.Bottom
           gravity: Edges.Right | Edges.Bottom
-          adjustment: PopupAdjustment.FlipX
+          adjustment: PopupAdjustment.FlipX | PopupAdjustment.SlideX | PopupAdjustment.FlipY | PopupAdjustment.SlideY
         }
       }
     }
