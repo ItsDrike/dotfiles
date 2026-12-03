@@ -1,9 +1,23 @@
+import Quickshell
 import QtQuick
 import QtQuick.Layouts
 import qs.components as Components
 import qs.services as Services
 
-Components.Widget {
+Components.WidgetClickable {
+  id: root
+
+  onClicked: popup.visible = !popup.visible
+
+  property var popup: SystemLoadPopup {
+    anchor {
+      item: root
+      edges: Edges.Bottom
+      gravity: Edges.Bottom
+      adjustment: PopupAdjustment.FlipX | PopupAdjustment.SlideX | PopupAdjustment.FlipY | PopupAdjustment.SlideY
+    }
+  }
+
   RowLayout {
     spacing: 4
 
