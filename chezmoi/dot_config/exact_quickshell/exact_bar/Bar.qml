@@ -67,6 +67,16 @@ Scope {
       color: "#585b70"
     }
 
+    Modules.KeyboardLayoutWidget { Layout.fillHeight: true }
+
+    Rectangle {
+      Layout.preferredWidth: 1
+      Layout.preferredHeight: 16
+      Layout.leftMargin: 3
+      Layout.rightMargin: 3
+      color: "#585b70"
+    }
+
     Modules.ClockWidget { Layout.fillHeight: true }
   }
 
