@@ -12,7 +12,11 @@ RowLayout {
   visible: SystemTray.items.values.length > 0
 
   Repeater {
-    model: SystemTray.items
+    model: SystemTray.items.values.slice().sort((a, b) => {
+      const aKey = a.id || a.title || ""
+      const bKey = b.id || b.title || ""
+      return aKey < bKey ? -1 : aKey > bKey ? 1 : 0
+    })
 
     Components.WidgetClickable {
       id: item

@@ -4,6 +4,8 @@ import Quickshell
 import QtQuick
 import QtQuick.Layouts
 import qs.modules as Modules
+import qs.components as Components
+import qs.services as Services
 
 Scope {
   id: root
@@ -47,23 +49,31 @@ Scope {
       color: "#585b70"
     }
 
-    Modules.VolumeWidget { Layout.fillHeight: true }
-
-    Rectangle {
-      Layout.preferredWidth: 1
-      Layout.preferredHeight: 16
-      Layout.leftMargin: 3
-      Layout.rightMargin: 3
-      color: "#585b70"
-    }
-
-    Modules.BatteryWidget {
-      id: battery
+    Item {
       Layout.fillHeight: true
+      implicitWidth: Math.max(volume.implicitWidth, volumeReserve.implicitWidth)
+
+      Modules.VolumeWidget {
+        id: volume
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+      }
+
+      RowLayout {
+        id: volumeReserve
+        visible: false
+        spacing: 8
+        Components.NerdIcon { glyph: Components.NerdGlyphs.microphone }
+        RowLayout {
+          spacing: 4
+          Components.NerdIcon { glyph: Components.NerdGlyphs.speakerHigh; iconSize: 13 }
+          Components.BarText { text: "100%" }
+        }
+      }
     }
 
     Rectangle {
-      visible: battery.visible
       Layout.preferredWidth: 1
       Layout.preferredHeight: 16
       Layout.leftMargin: 3
@@ -71,7 +81,62 @@ Scope {
       color: "#585b70"
     }
 
-    Modules.SystemLoadWidget { Layout.fillHeight: true }
+    Item {
+      visible: battery.battery !== null
+      Layout.fillHeight: true
+      implicitWidth: Math.max(battery.implicitWidth, batteryReserve.implicitWidth)
+
+      Modules.BatteryWidget {
+        id: battery
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+      }
+
+      RowLayout {
+        id: batteryReserve
+        visible: false
+        spacing: 4
+        Components.NerdIcon { glyph: Components.NerdGlyphs.charging; iconSize: 13 }
+        Components.NerdIcon { glyph: Components.NerdGlyphs.batteryFull; iconSize: 13; Layout.leftMargin: -2 }
+        Components.BarText { text: "100%" }
+      }
+    }
+
+    Rectangle {
+      visible: battery.battery !== null
+      Layout.preferredWidth: 1
+      Layout.preferredHeight: 16
+      Layout.leftMargin: 3
+      Layout.rightMargin: 3
+      color: "#585b70"
+    }
+
+    Item {
+      Layout.fillHeight: true
+      implicitWidth: Math.max(systemLoad.implicitWidth, systemReserve.implicitWidth)
+
+      Modules.SystemLoadWidget {
+        id: systemLoad
+        reserveWidth: systemReserve.implicitWidth
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+      }
+
+      RowLayout {
+        id: systemReserve
+        visible: false
+        spacing: 4
+        Components.NerdIcon { glyph: Components.NerdGlyphs.cpu }
+        Components.BarText { text: "100%" }
+        Text { text: "/"; font.family: "Monaspace Krypton"; font.pixelSize: 14 }
+        Components.NerdIcon { glyph: Components.NerdGlyphs.memory }
+        Components.BarText {
+          text: `${Services.SystemLoad.memory.total > 0 ? (Services.SystemLoad.memory.total / (1024 * 1024)).toFixed(1) : "--"}G: 100%`
+        }
+      }
+    }
 
     Rectangle {
       Layout.preferredWidth: 1
