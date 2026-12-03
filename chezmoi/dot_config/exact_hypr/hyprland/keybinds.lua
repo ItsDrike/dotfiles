@@ -124,12 +124,12 @@ hl.bind("SUPER + ALT + l", function() move_window("l") end)
 for workspace = 1, 9 do
     hl.bind("SUPER + " .. workspace, hl.dsp.focus({ workspace = workspace, on_current_monitor = true }))
     hl.bind("SUPER + SHIFT + " .. workspace, hl.dsp.window.move({ workspace = workspace, follow = false }))
-    hl.bind("ALT + " .. workspace, hl.dsp.window.move({ workspace = workspace, follow = true }))
+    hl.bind("SUPER + ALT + " .. workspace, hl.dsp.window.move({ workspace = workspace, follow = true }))
 end
 
 -- The unnamed special workspace (scratchpad)
 hl.bind("SUPER + grave", hl.dsp.workspace.toggle_special(""))
-hl.bind("ALT + grave", hl.dsp.window.move({ workspace = "special", follow = true }))
+hl.bind("SUPER + ALT + grave", hl.dsp.window.move({ workspace = "special", follow = true }))
 hl.bind("SUPER + SHIFT + grave", hl.dsp.window.move({ workspace = "special", follow = false }))
 
 -- Relative workspace/monitor movement
@@ -143,14 +143,14 @@ hl.bind("SUPER + " .. mouse_lmb, hl.dsp.window.drag(), { mouse = true })
 hl.bind("SUPER + " .. mouse_rmb, hl.dsp.window.resize(), { mouse = true })
 
 -- Resizing windows (growing/shrinking in given direction)
-hl.bind("ALT + right", hl.dsp.window.resize({ x = 10, y = 0, relative = true }), { repeating = true })
-hl.bind("ALT + left", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
-hl.bind("ALT + up", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
-hl.bind("ALT + down", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
-hl.bind("ALT + h", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
-hl.bind("ALT + k", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
-hl.bind("ALT + j", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
-hl.bind("ALT + l", hl.dsp.window.resize({ x = 10, y = 0, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + right", hl.dsp.window.resize({ x = 10, y = 0, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + left", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + up", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + down", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + SHIFT + h", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + SHIFT + k", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + SHIFT + j", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
+hl.bind("SUPER + ALT + SHIFT + l", hl.dsp.window.resize({ x = 10, y = 0, relative = true }), { repeating = true })
 
 -- Audio / volume control
 hl.bind("SUPER + Down", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.01-"), { repeating = true, locked = true })
