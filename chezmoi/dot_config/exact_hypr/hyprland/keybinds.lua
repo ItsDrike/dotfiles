@@ -103,6 +103,11 @@ hl.bind("SUPER + B", hl.dsp.exec_cmd("uwsm-app firefox"))
 hl.bind("SUPER + C", hl.dsp.exec_cmd("uwsm-app qalculate-gtk"))
 hl.bind("XF86Calculator", hl.dsp.exec_cmd("uwsm-app qalculate-gtk"))
 
+-- Screenshots
+hl.bind("Print", hl.dsp.exec_cmd("grimblast --notify --freeze copy area"))
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("mkdir -p \"$HOME/Media/Pictures/Screenshots\" && DEFAULT_TARGET_DIR=\"$HOME/Media/Pictures/Screenshots\" DATE_FORMAT=Screenshot_%Y-%m-%d_%H-%M-%S grimblast --notify --freeze save area"))
+hl.bind("SUPER + Print", hl.dsp.exec_cmd("grimblast --freeze copy area && wl-paste --type image/png | swappy -f -"))
+
 -- Focus and move tiled windows with vim-style directions
 hl.bind("SUPER + h", hl.dsp.focus({ direction = "l" }))
 hl.bind("SUPER + l", hl.dsp.focus({ direction = "r" }))

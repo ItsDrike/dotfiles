@@ -26,6 +26,13 @@ hl.permission({
     mode = "allow",
 })
 
+-- Hyprpicker samples colors from the screen
+hl.permission({
+    binary = "/usr/bin/hyprpicker",
+    type = "screencopy",
+    mode = "allow",
+})
+
 -- Allow Hyprlock to capture the screen.
 -- This is mainly needed to support showing a blurred screen the background.
 -- Even with this option disabled though, Hyprlock still requests this

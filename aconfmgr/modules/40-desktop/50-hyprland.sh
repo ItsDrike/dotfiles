@@ -22,6 +22,10 @@ CreateLink \
   /usr/lib/systemd/user/hyprsunset.service
 CopyFile /etc/systemd/user/hyprsunset.service.d/10-uwsm.conf
 
+# Color picker and Hyprland screenshot helper.
+AddPackage hyprpicker
+AddPackage grimblast-git # TODO: Consider hyprscreenshot (once it has a tagged release)
+
 # Hyprland implementation of the XDG screenshot, screencast, global-shortcut,
 # and input-capture portals. Its packaged portal configuration selects this
 # backend with the generic GTK fallback.
