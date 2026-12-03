@@ -9,7 +9,7 @@ Components.Widget {
 
     Components.NerdIcon {
       glyph: Components.NerdGlyphs.cpu
-      color: "#a6e3a1"
+      color: "#4e9f58"
       Layout.fillHeight: true
     }
 
@@ -18,10 +18,16 @@ Components.Widget {
       Layout.fillHeight: true
     }
 
+    Text {
+      text: "/"
+      color: "#585b70"
+      font.family: "Monaspace Krypton"
+      font.pixelSize: 14
+    }
+
     Components.NerdIcon {
       glyph: Components.NerdGlyphs.memory
       color: "#eba0ac"
-      Layout.leftMargin: 6
       Layout.fillHeight: true
     }
 

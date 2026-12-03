@@ -36,6 +36,7 @@ Components.Widget {
       visible: root.critical || root.charging || (root.battery !== null && !UPower.onBattery && !root.discharging)
       glyph: root.critical ? Components.NerdGlyphs.warning : (root.charging ? Components.NerdGlyphs.charging : Components.NerdGlyphs.plug)
       color: root.batteryColor
+      iconSize: 13
       Layout.fillHeight: true
 
       SequentialAnimation on opacity {
@@ -49,6 +50,8 @@ Components.Widget {
     Components.NerdIcon {
       glyph: root.batteryIcons[Math.max(0, Math.min(9, Math.floor(root.percent / 10)))]
       color: root.batteryColor
+      iconSize: 13
+      Layout.leftMargin: statusIcon.visible ? -2 : 0
       Layout.fillHeight: true
     }
 
