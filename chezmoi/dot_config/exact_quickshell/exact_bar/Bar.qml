@@ -33,6 +33,20 @@ Scope {
   component BarRight: RowLayout {
     spacing: root.widgetSpacing
 
+    Modules.SystemTrayWidget {
+      id: tray
+      Layout.fillHeight: true
+    }
+
+    Rectangle {
+      visible: tray.visible
+      Layout.preferredWidth: 1
+      Layout.preferredHeight: 16
+      Layout.leftMargin: 3
+      Layout.rightMargin: 3
+      color: "#585b70"
+    }
+
     Modules.VolumeWidget { Layout.fillHeight: true }
 
     Rectangle {

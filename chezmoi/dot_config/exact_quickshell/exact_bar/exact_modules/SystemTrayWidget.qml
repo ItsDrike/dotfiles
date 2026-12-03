@@ -1,0 +1,60 @@
+pragma ComponentBehavior: Bound
+
+import Quickshell
+import Quickshell.Services.SystemTray
+import Quickshell.Widgets
+import QtQuick
+import QtQuick.Layouts
+import qs.components as Components
+
+RowLayout {
+  spacing: 4
+  visible: SystemTray.items.values.length > 0
+
+  Repeater {
+    model: SystemTray.items
+
+    Components.WidgetClickable {
+      id: item
+      required property SystemTrayItem modelData
+
+      acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+      wheelEnabled: true
+      Layout.fillHeight: true
+
+      onClicked: event => {
+        if (event.button === Qt.RightButton || (event.button === Qt.LeftButton && modelData.onlyMenu)) {
+          if (modelData.hasMenu)
+            menu.open()
+        } else if (event.button === Qt.LeftButton) {
+          modelData.activate()
+        } else if (event.button === Qt.MiddleButton) {
+          modelData.secondaryActivate()
+        }
+      }
+      onWheel: event => {
+        if (event.angleDelta.y !== 0)
+          modelData.scroll(event.angleDelta.y / 120, false)
+        else if (event.angleDelta.x !== 0)
+          modelData.scroll(event.angleDelta.x / 120, true)
+      }
+
+      IconImage {
+        id: icon
+        source: item.modelData.icon
+        implicitSize: 18
+      }
+
+      property var menuAnchor: QsMenuAnchor {
+        id: menu
+        menu: item.modelData.menu
+        anchor {
+          item: icon
+          edges: Edges.Left | Edges.Bottom
+          gravity: Edges.Right | Edges.Bottom
+          adjustment: PopupAdjustment.FlipX
+        }
+      }
+    }
+  }
+}
