@@ -147,10 +147,6 @@ hl.bind("SUPER + ALT + right", hl.dsp.window.resize({ x = 10, y = 0, relative = 
 hl.bind("SUPER + ALT + left", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
 hl.bind("SUPER + ALT + up", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
 hl.bind("SUPER + ALT + down", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
-hl.bind("SUPER + ALT + SHIFT + h", hl.dsp.window.resize({ x = -10, y = 0, relative = true }), { repeating = true })
-hl.bind("SUPER + ALT + SHIFT + k", hl.dsp.window.resize({ x = 0, y = -10, relative = true }), { repeating = true })
-hl.bind("SUPER + ALT + SHIFT + j", hl.dsp.window.resize({ x = 0, y = 10, relative = true }), { repeating = true })
-hl.bind("SUPER + ALT + SHIFT + l", hl.dsp.window.resize({ x = 10, y = 0, relative = true }), { repeating = true })
 
 -- Audio / volume control
 hl.bind("SUPER + Down", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.01-"), { repeating = true, locked = true })
