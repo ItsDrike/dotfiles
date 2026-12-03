@@ -42,7 +42,7 @@ RowLayout {
       Components.NerdIcon {
         glyph: root.source?.audio?.muted ? Components.NerdGlyphs.microphoneMuted : Components.NerdGlyphs.microphone
         color: root.iconColor
-        iconSize: 13
+        iconSize: root.source?.audio?.muted ? 13 : 15
         Layout.fillHeight: true
       }
 
