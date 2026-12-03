@@ -15,7 +15,7 @@ Scope {
   readonly property int barHeight: 30
   readonly property int horizontalMargin: 10
   readonly property int widgetSpacing: 5
-  readonly property color color: Qt.rgba(30 / 255, 30 / 255, 40 / 255, 0.65)
+  readonly property color color: Qt.rgba(30 / 255, 30 / 255, 40 / 255, 0.72)
 
   component BarLeft: RowLayout {
     spacing: root.widgetSpacing
@@ -161,7 +161,7 @@ Scope {
 
   PanelWindow {
     screen: root.screen
-    color: root.color
+    color: "transparent"
 
     anchors {
       top: true
@@ -181,30 +181,35 @@ Scope {
         Layout.fillWidth: true
         Layout.fillHeight: true
 
-        BarLeft {
-          anchors {
-            left: parent.left
-            top: parent.top
-            bottom: parent.bottom
-          }
+        Rectangle {
+          anchors { left: parent.left; top: parent.top; bottom: parent.bottom; topMargin: 2; bottomMargin: 2 }
+          width: leftContent.implicitWidth + 16
+          radius: 8
+          color: root.color
+          BarLeft { id: leftContent; anchors { fill: parent; leftMargin: 8; rightMargin: 8 } }
         }
       }
 
-      BarCenter {
+      Rectangle {
         Layout.fillHeight: true
-        Layout.alignment: Qt.AlignVCenter
+        Layout.topMargin: 2
+        Layout.bottomMargin: 2
+        implicitWidth: centerContent.implicitWidth + 16
+        radius: 8
+        color: root.color
+        BarCenter { id: centerContent; anchors { fill: parent; leftMargin: 8; rightMargin: 8 } }
       }
 
       Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
 
-        BarRight {
-          anchors {
-            right: parent.right
-            top: parent.top
-            bottom: parent.bottom
-          }
+        Rectangle {
+          anchors { right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: 2; bottomMargin: 2 }
+          width: rightContent.implicitWidth + 16
+          radius: 8
+          color: root.color
+          BarRight { id: rightContent; anchors { fill: parent; leftMargin: 8; rightMargin: 8 } }
         }
       }
     }
