@@ -1,9 +1,30 @@
+import Quickshell
 import QtQuick
 import QtQuick.Layouts
 import qs.components as Components
 import qs.services as Services
 
-Components.Widget {
+Components.WidgetClickable {
+  id: root
+
+  onClicked: {
+    calendar.visible = !calendar.visible
+    if (calendar.visible) {
+      calendar.resetMonth()
+      calendar.focusCalendar()
+    }
+  }
+
+  property var popup: CalendarPopup {
+    id: calendar
+    anchor {
+      item: root
+      edges: Edges.Bottom
+      gravity: Edges.Bottom
+      adjustment: PopupAdjustment.FlipX | PopupAdjustment.SlideX | PopupAdjustment.FlipY | PopupAdjustment.SlideY
+    }
+  }
+
   RowLayout {
     spacing: 4
 

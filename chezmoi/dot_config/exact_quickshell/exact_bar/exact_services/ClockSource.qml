@@ -7,7 +7,8 @@ import Quickshell
  * A single instance reused for any modules that require clock info.
  */
 Singleton {
-  readonly property string time: Qt.formatDateTime(clock.date, "dd MMM HH:mm")
+  readonly property date date: clock.date
+  readonly property string time: Qt.formatDateTime(date, "dd MMM HH:mm")
 
   SystemClock {
     id: clock
