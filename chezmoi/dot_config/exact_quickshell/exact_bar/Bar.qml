@@ -33,16 +33,6 @@ Scope {
   component BarRight: RowLayout {
     spacing: root.widgetSpacing
 
-    Modules.SystemLoadWidget { Layout.fillHeight: true }
-
-    Rectangle {
-      Layout.preferredWidth: 1
-      Layout.preferredHeight: 16
-      Layout.leftMargin: 3
-      Layout.rightMargin: 3
-      color: "#585b70"
-    }
-
     Modules.VolumeWidget { Layout.fillHeight: true }
 
     Rectangle {
@@ -60,6 +50,16 @@ Scope {
 
     Rectangle {
       visible: battery.visible
+      Layout.preferredWidth: 1
+      Layout.preferredHeight: 16
+      Layout.leftMargin: 3
+      Layout.rightMargin: 3
+      color: "#585b70"
+    }
+
+    Modules.SystemLoadWidget { Layout.fillHeight: true }
+
+    Rectangle {
       Layout.preferredWidth: 1
       Layout.preferredHeight: 16
       Layout.leftMargin: 3
