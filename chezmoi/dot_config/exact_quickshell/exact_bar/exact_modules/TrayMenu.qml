@@ -33,6 +33,13 @@ PopupWindow {
     color: "#1e1e2e"
     border.color: "#585b70"
 
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.NoButton
+      hoverEnabled: true
+      cursorShape: Qt.ArrowCursor
+    }
+
     Item {
       id: listFocus
       anchors.fill: parent
@@ -240,7 +247,8 @@ PopupWindow {
             anchors.fill: parent
             enabled: row.modelData.enabled && !row.modelData.isSeparator
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            // MouseArea.enabled disables input, not its Item cursor.
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onEntered: entries.keyboardIndex = -1
             onClicked: root.select(row.modelData)
           }
