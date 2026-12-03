@@ -28,6 +28,7 @@ Singleton {
   readonly property string memory: "\uefc5"
   readonly property string keyboard: "\uf11c"
   readonly property string clock: "\uf017"
+  readonly property string monitor: "\uf108"
   readonly property string microphone: "\uf130"
   readonly property string microphoneMuted: "\udb80\udf6d"
   readonly property string speakerLow: "\uf026"
