@@ -8,6 +8,7 @@ Item {
   id: root
 
   required property string text
+  property alias color: child.color
 
   implicitWidth: child.implicitWidth
   implicitHeight: child.implicitHeight

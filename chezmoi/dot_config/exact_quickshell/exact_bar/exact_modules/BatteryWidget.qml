@@ -12,7 +12,10 @@ Components.Widget {
   readonly property int percent: Math.round((battery?.percentage ?? 0) * 100)
   readonly property bool charging: battery?.state === UPowerDeviceState.Charging
   readonly property bool discharging: battery?.state === UPowerDeviceState.Discharging || battery?.state === UPowerDeviceState.Empty
+  readonly property bool low: (discharging && percent <= 20) || (charging && percent <= 15)
   readonly property bool critical: discharging && percent <= 15
+  readonly property bool urgent: discharging && percent <= 5
+  property real warningOpacity: 1
   readonly property color batteryColor: critical ? "#f38ba8" : (UPower.onBattery ? "#fab387" : "#a6e3a1")
   readonly property var batteryIcons: [
     Components.NerdGlyphs.batteryEmpty, Components.NerdGlyphs.battery10,
@@ -25,39 +28,50 @@ Components.Widget {
   visible: battery !== null
   onCriticalChanged: {
     if (!critical)
-      statusIcon.opacity = 1
+      warningOpacity = 1
   }
 
-  RowLayout {
-    spacing: 4
+  Rectangle {
+    implicitWidth: content.implicitWidth + 8
+    implicitHeight: content.implicitHeight
+    color: root.urgent ? Qt.rgba(243 / 255, 139 / 255, 168 / 255, (96 + 80 * (root.warningOpacity - 0.25) / 0.75) / 255) : root.critical ? "#60f38ba8" : root.low ? "#30fab387" : "transparent"
+    radius: 5
 
-    Components.NerdIcon {
-      id: statusIcon
-      visible: root.critical || root.charging || (root.battery !== null && !UPower.onBattery && !root.discharging)
-      glyph: root.critical ? Components.NerdGlyphs.warning : (root.charging ? Components.NerdGlyphs.charging : Components.NerdGlyphs.plug)
-      color: root.batteryColor
-      iconSize: 13
-      Layout.fillHeight: true
+    SequentialAnimation {
+      running: root.critical
+      loops: Animation.Infinite
+      NumberAnimation { target: root; property: "warningOpacity"; to: 0.25; duration: 750 }
+      NumberAnimation { target: root; property: "warningOpacity"; to: 1; duration: 750 }
+    }
 
-      SequentialAnimation on opacity {
-        running: root.critical
-        loops: Animation.Infinite
-        NumberAnimation { to: 0.25; duration: 600 }
-        NumberAnimation { to: 1; duration: 600 }
+    RowLayout {
+      id: content
+      anchors.centerIn: parent
+      spacing: 4
+
+      Components.NerdIcon {
+        id: statusIcon
+        visible: root.critical || root.charging || (root.battery !== null && !UPower.onBattery && !root.discharging)
+        glyph: root.critical ? Components.NerdGlyphs.warning : (root.charging ? Components.NerdGlyphs.charging : Components.NerdGlyphs.plug)
+        color: root.batteryColor
+        iconSize: 13
+        Layout.fillHeight: true
+        opacity: root.critical ? root.warningOpacity : 1
       }
-    }
 
-    Components.NerdIcon {
-      glyph: root.batteryIcons[Math.max(0, Math.min(9, Math.floor(root.percent / 10)))]
-      color: root.batteryColor
-      iconSize: 13
-      Layout.leftMargin: statusIcon.visible ? -2 : 0
-      Layout.fillHeight: true
-    }
+      Components.NerdIcon {
+        glyph: root.batteryIcons[Math.max(0, Math.min(9, Math.floor(root.percent / 10)))]
+        color: root.batteryColor
+        iconSize: 13
+        Layout.leftMargin: statusIcon.visible ? -2 : 0
+        Layout.fillHeight: true
+      }
 
-    Components.BarText {
-      text: `${root.percent}%`
-      Layout.fillHeight: true
+      Components.BarText {
+        text: `${root.percent}%`
+        color: root.critical ? "#f38ba8" : "#cdd6f4"
+        Layout.fillHeight: true
+      }
     }
   }
 }
