@@ -1,4 +1,5 @@
 AddPackage btrfs-progs # Btrfs filesystem utilities
+AddPackage exfatprogs # Utilities for creating and checking exFAT filesystems
 AddPackage cryptsetup # Userspace setup tool for transparent encryption of block devices using dm-crypt
 
 # Enable weekly SSD TRIMming

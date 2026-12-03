@@ -11,6 +11,7 @@ AddPackage jq # Command-line JSON processor
 AddPackage usbutils # A collection of USB tools to query connected USB devices
 AddPackage lsof # Lists open files for running Unix processes
 AddPackage zip # Compressor/archiver for creating and modifying zipfiles
+AddPackage unzip # Extract and inspect ZIP archives
 AddPackage 7zip # File archiver for extremely high compression
 AddPackage unrar # The RAR uncompression program
 AddPackage rsync # A fast and versatile file copying tool for remote and local files
