@@ -13,6 +13,38 @@ PopupWindow {
   property date displayedMonth: new Date()
   property bool choosingMonth: false
   property int choosingYear: displayedMonth.getFullYear()
+  property double selectionAnchor: NaN
+  property double selectionEnd: NaN
+  property var selectedDays: []
+  property var rangeBase: []
+
+  function dayKey(date: date): double {
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+  }
+
+  function selectDay(date: date, extend: bool, additive: bool): void {
+    const day = dayKey(date)
+    if (extend && !isNaN(selectionAnchor)) {
+      const days = rangeBase.slice()
+      const start = Math.min(selectionAnchor, day)
+      const end = Math.max(selectionAnchor, day)
+      for (let current = start; current <= end; current += 86400000) {
+        if (!days.includes(current)) days.push(current)
+      }
+      selectionEnd = day
+      selectedDays = days
+      return
+    }
+    const alreadySelected = selectedDays.includes(day)
+    if (additive) {
+      selectedDays = alreadySelected ? selectedDays.filter(value => value !== day) : selectedDays.concat([day])
+    } else {
+      selectedDays = alreadySelected ? [] : [day]
+    }
+    selectionAnchor = selectedDays.includes(day) ? day : NaN
+    selectionEnd = selectionAnchor
+    rangeBase = additive ? selectedDays.filter(value => value !== day) : []
+  }
 
   function resetMonth(): void {
     const today = Services.ClockSource.date
@@ -227,20 +259,42 @@ PopupWindow {
         Layout.fillHeight: true
 
         delegate: Rectangle {
+          id: dayCell
           required property var model
-          readonly property bool today: model.date.getFullYear() === Services.ClockSource.date.getFullYear() && model.date.getMonth() === Services.ClockSource.date.getMonth() && model.date.getDate() === Services.ClockSource.date.getDate()
-          color: today ? "#45405c" : "transparent"
+          readonly property double day: root.dayKey(model.date)
+          readonly property bool today: day === root.dayKey(Services.ClockSource.date)
+          readonly property bool selected: root.selectedDays.includes(day)
+          readonly property bool endpoint: selected && (!root.selectedDays.includes(day - 86400000) || !root.selectedDays.includes(day + 86400000))
+          color: today && endpoint ? "#555276" : today && selected ? "#494961" : today ? "#45405c" : endpoint ? "#405a7a" : selected ? "#303e55" : dayMouse.containsMouse ? "#313244" : "transparent"
           radius: 6
-          border.width: today ? 1 : 0
-          border.color: "#cba6f7"
+          border.width: today || endpoint ? 1 : 0
+          border.color: today ? "#cba6f7" : "#89b4fa"
 
           Text {
             anchors.centerIn: parent
-            text: parent.model.day
-            color: parent.today ? "#cba6f7" : (parent.model.month === grid.month ? "#cdd6f4" : "#585b70")
+            text: dayCell.model.day
+            color: dayCell.today ? "#cba6f7" : dayCell.selected ? "#cdd6f4" : (dayCell.model.month === grid.month ? "#cdd6f4" : "#585b70")
             font.family: "Monaspace Krypton"
             font.pixelSize: 13
-            font.bold: parent.today
+            font.bold: dayCell.today || dayCell.endpoint
+          }
+
+          MouseArea {
+            id: dayMouse
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: event => {
+              if (event.button === Qt.RightButton) {
+                root.selectionAnchor = NaN
+                root.selectionEnd = NaN
+                root.selectedDays = []
+                root.rangeBase = []
+              } else {
+                root.selectDay(dayCell.model.date, (event.modifiers & Qt.ShiftModifier) !== 0, (event.modifiers & Qt.ControlModifier) !== 0)
+              }
+            }
           }
         }
       }
