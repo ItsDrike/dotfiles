@@ -24,7 +24,10 @@ Scope {
   component BarCenter: RowLayout {
     spacing: root.widgetSpacing
 
-    Modules.ClockWidget { Layout.fillHeight: true }
+    Modules.WorkspacesWidget {
+      screen: root.screen
+      Layout.fillHeight: true
+    }
   }
 
   component BarRight: RowLayout {
