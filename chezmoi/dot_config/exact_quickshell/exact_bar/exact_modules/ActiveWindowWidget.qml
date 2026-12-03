@@ -1,9 +1,9 @@
-import Quickshell.Hyprland
+import Quickshell.Wayland
 import QtQuick
 import qs.components as Components
 
 Components.Widget {
-  readonly property string title: Hyprland.activeToplevel?.title ?? ""
+  readonly property string title: ToplevelManager.activeToplevel?.title ?? ""
   readonly property int maxTitleLength: 40
 
   Components.BarText {
