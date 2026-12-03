@@ -4,6 +4,7 @@ import Quickshell
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import qs.components as Components
 import qs.services as Services
 
 PopupWindow {
@@ -89,7 +90,9 @@ PopupWindow {
               color: !headerItem.heading && headerMouse.containsMouse ? "#313244" : "transparent"
             }
             Text {
+              id: headerText
               anchors.centerIn: parent
+              anchors.horizontalCenterOffset: headerItem.heading ? 14.5 : 0
               text: headerItem.heading ? (root.choosingMonth ? String(root.choosingYear) : Qt.formatDate(root.displayedMonth, "MMMM yyyy")) : headerItem.modelData
               color: headerItem.heading ? "#cdd6f4" : "#89b4fa"
               font.family: "Monaspace Krypton"
@@ -110,6 +113,47 @@ PopupWindow {
                 } else {
                   root.changeMonth(headerItem.modelData === "‹" ? -1 : 1)
                 }
+              }
+            }
+
+            Item {
+              visible: headerItem.heading
+              anchors.right: headerText.left
+              anchors.rightMargin: 5
+              anchors.verticalCenter: parent.verticalCenter
+              width: 24
+              height: 24
+
+              Rectangle {
+                anchors.fill: parent
+                radius: 5
+                color: todayMouse.containsMouse ? "#313244" : "transparent"
+              }
+              Components.NerdIcon {
+                anchors.centerIn: parent
+                glyph: Components.NerdGlyphs.calendar
+                color: "#89b4fa"
+                iconSize: 14
+              }
+              Rectangle {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 3
+                anchors.bottomMargin: 3
+                width: 5
+                height: 5
+                radius: 3
+                color: "#cba6f7"
+              }
+              MouseArea {
+                id: todayMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.resetMonth()
+                ToolTip.visible: containsMouse
+                ToolTip.text: "Today"
+                ToolTip.delay: 600
               }
             }
           }
