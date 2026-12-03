@@ -1,4 +1,8 @@
+###############################################################################
 # Terminal emulator and its desktop-session integration.
+###############################################################################
+
+# Kitty terminal emulator
 AddPackage kitty
 
 # Lets GTK/GLib launchers run Terminal=true desktop applications through the
@@ -27,3 +31,10 @@ CopyFile /etc/xdg/xdg-terminals.list
 # does not advertise or implement org.freedesktop.Terminal1. Keep the practical
 # xdg-terminal-exec/UWSM integration above until the terminal and desktop stack
 # support Terminal Intent.
+
+###############################################################################
+# Supporting terminal tooling
+###############################################################################
+
+# Terminal multiplexer TUI
+AddPackage --foreign tuios-bin
