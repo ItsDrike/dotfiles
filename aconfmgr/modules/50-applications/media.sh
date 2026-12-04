@@ -1,3 +1,6 @@
+# Audio/video processing tools; also used by the Quickshell microphone meter.
+AddPackage ffmpeg
+
 # Versatile media player for local audio/video files and network streams.
 AddPackage mpv
 # MPRIS plugin so playerctl and media keys can control MPV.
