@@ -67,8 +67,8 @@ Scope {
         Components.NerdIcon { glyph: Components.NerdGlyphs.microphone }
         RowLayout {
           spacing: 4
-          Components.NerdIcon { glyph: Components.NerdGlyphs.speakerHigh; iconSize: 13 }
-          Components.BarText { text: "100%" }
+          Components.NerdIcon { glyph: Components.NerdGlyphs.speakerBoost; iconSize: 15 }
+          Components.BarText { text: "500%" }
         }
       }
     }
