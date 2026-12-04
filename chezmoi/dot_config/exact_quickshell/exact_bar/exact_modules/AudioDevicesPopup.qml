@@ -172,7 +172,9 @@ PopupWindow {
   Rectangle {
     id: panel
     width: parent.width
-    height: 450
+    readonly property int padding: 14
+    readonly property real naturalHeight: 2 * padding + heading.implicitHeight + controls.spacing + sections.implicitHeight
+    height: Math.ceil(Math.max(Math.min(naturalHeight, 450), boostOverlay.visible ? settingsCard.height + 2 * padding : 0))
     radius: 8
     color: "#1e1e2e"
     border.color: "#585b70"
@@ -189,7 +191,7 @@ PopupWindow {
     ColumnLayout {
       id: controls
       anchors.fill: parent
-      anchors.margins: 14
+      anchors.margins: panel.padding
       spacing: 10
       enabled: !boostOverlay.visible
       focus: true
@@ -199,6 +201,7 @@ PopupWindow {
       }
 
       Text {
+        id: heading
         text: "AUDIO DEVICES"
         color: "#cdd6f4"
         font.family: "Monaspace Krypton"
@@ -211,9 +214,11 @@ PopupWindow {
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
+        contentHeight: sections.implicitHeight
         clip: true
 
         ColumnLayout {
+          id: sections
           width: parent.width
           spacing: 12
 
@@ -789,6 +794,7 @@ PopupWindow {
       MouseArea { anchors.fill: parent }
 
       Rectangle {
+        id: settingsCard
         anchors.centerIn: parent
         width: parent.width - 48
         height: boostContents.implicitHeight + 24
