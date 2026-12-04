@@ -233,6 +233,9 @@ PopupWindow {
               property bool captureFailed: false
               property bool testFailed: false
               readonly property var channelMap: Array.from(current?.audio?.channels || [], channel => root.channelName(channel))
+              readonly property bool hasChannelControls: !!current?.ready && channelMap.length > 1
+              property bool showChannels: false
+              onHasChannelControlsChanged: if (!hasChannelControls) showChannels = false
               readonly property bool testRunning: testProcess.running
               readonly property bool captureProcessRunning: captureProcess.running
               function testChannel(index) {
@@ -253,6 +256,7 @@ PopupWindow {
               readonly property bool automaticInput: current?.properties?.["device.api"] === "alsa"
                 && (current?.name || "").startsWith("alsa_input.")
               onCurrentChanged: {
+                showChannels = false
                 if (current && current.name !== captureTarget) previewEnabled = false
                 if (root.boostSection === section) { root.closeMicTest(); root.boostSection = null }
                 testProcess.running = false
@@ -488,6 +492,7 @@ PopupWindow {
 
                 Button {
                   id: muteButton
+                  Layout.alignment: Qt.AlignTop
                   Layout.preferredWidth: 32
                   Layout.preferredHeight: 32
                   padding: 0
@@ -519,70 +524,136 @@ PopupWindow {
                       section.current.audio.muted = !section.current.audio.muted
                   }
                 }
-                Slider {
-                  id: volumeSlider
+                ColumnLayout {
                   Layout.fillWidth: true
-                  implicitHeight: 32
-                  leftPadding: 8
-                  rightPadding: 8
-                  from: 0
-                  to: Math.max(root.boostCap(section.current), section.current?.audio?.volume ?? 0)
-                  value: section.current?.audio?.volume ?? 0
-                  Accessible.name: section.sink ? "Output volume" : "Input volume"
-                  background: Rectangle {
-                    x: volumeSlider.leftPadding
-                    y: (volumeSlider.height - height) / 2
-                    width: volumeSlider.availableWidth
-                    height: 6
-                    radius: height / 2
-                    color: "#45475a"
+                  spacing: 0
 
-                    Rectangle {
-                      x: volumeSlider.mirrored ? volumeSlider.visualPosition * parent.width : 0
-                      width: volumeSlider.mirrored ? (1 - volumeSlider.visualPosition) * parent.width : volumeSlider.visualPosition * parent.width
-                      height: parent.height
-                      radius: parent.radius
-                      color: !volumeSlider.enabled || section.current?.audio?.muted ? "#6c7086" : "#fab387"
-                    }
-                    Rectangle {
-                      readonly property real threshold: parent.width / volumeSlider.to
-                      readonly property real boostedWidth: parent.width * Math.max(0, volumeSlider.value - 1) / volumeSlider.to
-                      x: volumeSlider.mirrored ? parent.width - threshold - width : threshold
-                      width: boostedWidth
-                      height: parent.height
-                      color: !volumeSlider.enabled || section.current?.audio?.muted ? "#585b70" : "#f38ba8"
-                    }
-                    Rectangle {
-                      visible: volumeSlider.to > 1
-                      x: (volumeSlider.mirrored ? parent.width * (1 - 1 / volumeSlider.to) : parent.width / volumeSlider.to) - width / 2
-                      width: 2
-                      height: parent.height
-                      color: "#1e1e2e"
-                    }
-                  }
-                  handle: Rectangle {
-                    x: volumeSlider.leftPadding + volumeSlider.visualPosition * volumeSlider.availableWidth - width / 2
-                    y: (volumeSlider.height - height) / 2
-                    implicitWidth: 16
-                    implicitHeight: 16
-                    radius: width / 2
-                    color: !volumeSlider.enabled || section.current?.audio?.muted ? "#6c7086" : "#fab387"
-                  }
-                  onMoved: {
-                    if (section.current?.audio) {
-                      section.current.audio.volume = AudioBoost.limit(section.current.audio.volume, value, root.boostCap(section.current))
-                      section.current.audio.muted = false
+                  Repeater {
+                    model: section.showChannels ? section.channelMap.length : 1
+                    delegate: RowLayout {
+                      id: volumeRow
+                      required property int index
+                      readonly property var audio: section.current?.audio
+                      readonly property int channelIndex: section.showChannels ? index : -1
+                      readonly property real level: (channelIndex < 0 ? audio?.volume : audio?.volumes[channelIndex]) ?? 0
+                      readonly property string channelLabel: section.channelMap[index] || `${index + 1}`
+                      Layout.fillWidth: true
+                      spacing: 2
+
+                      Text {
+                        visible: volumeRow.channelIndex >= 0
+                        Layout.preferredWidth: 30
+                        text: volumeRow.channelLabel
+                        horizontalAlignment: Text.AlignRight
+                        color: "#a6adc8"
+                        font.family: "Monaspace Krypton"
+                        font.pixelSize: 11
+                      }
+                      Slider {
+                        id: volumeSlider
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        leftPadding: 8
+                        rightPadding: 8
+                        from: 0
+                        to: Math.max(root.boostCap(section.current), volumeRow.level)
+                        value: volumeRow.level
+                        Accessible.name: (section.sink ? "Output" : "Input") + (volumeRow.channelIndex < 0
+                          ? " volume" : ` channel ${volumeRow.channelLabel} volume`)
+                        background: Rectangle {
+                          x: volumeSlider.leftPadding
+                          y: (volumeSlider.height - height) / 2
+                          width: volumeSlider.availableWidth
+                          height: 6
+                          radius: height / 2
+                          color: "#45475a"
+
+                          Rectangle {
+                            x: volumeSlider.mirrored ? volumeSlider.visualPosition * parent.width : 0
+                            width: volumeSlider.mirrored ? (1 - volumeSlider.visualPosition) * parent.width : volumeSlider.visualPosition * parent.width
+                            height: parent.height
+                            radius: parent.radius
+                            color: !volumeSlider.enabled || volumeRow.audio?.muted ? "#6c7086" : "#fab387"
+                          }
+                          Rectangle {
+                            readonly property real threshold: parent.width / volumeSlider.to
+                            readonly property real boostedWidth: parent.width * Math.max(0, volumeSlider.value - 1) / volumeSlider.to
+                            x: volumeSlider.mirrored ? parent.width - threshold - width : threshold
+                            width: boostedWidth
+                            height: parent.height
+                            color: !volumeSlider.enabled || volumeRow.audio?.muted ? "#585b70" : "#f38ba8"
+                          }
+                          Rectangle {
+                            visible: volumeSlider.to > 1
+                            x: (volumeSlider.mirrored ? parent.width * (1 - 1 / volumeSlider.to) : parent.width / volumeSlider.to) - width / 2
+                            width: 2
+                            height: parent.height
+                            color: "#1e1e2e"
+                          }
+                        }
+                        handle: Rectangle {
+                          x: volumeSlider.leftPadding + volumeSlider.visualPosition * volumeSlider.availableWidth - width / 2
+                          y: (volumeSlider.height - height) / 2
+                          implicitWidth: 16
+                          implicitHeight: 16
+                          radius: width / 2
+                          color: !volumeSlider.enabled || volumeRow.audio?.muted ? "#6c7086" : "#fab387"
+                        }
+                        onMoved: {
+                          const audio = volumeRow.audio
+                          if (!audio) return
+                          const level = AudioBoost.limit(volumeRow.level, value, root.boostCap(section.current))
+                          const channel = volumeRow.channelIndex
+                          if (channel < 0) {
+                            audio.volume = level
+                          } else {
+                            const volumes = Array.from(audio.volumes)
+                            if (channel >= volumes.length) return
+                            volumes[channel] = level
+                            audio.volumes = volumes
+                          }
+                          audio.muted = false
+                        }
+                      }
+                      Text {
+                        Layout.preferredWidth: 32
+                        horizontalAlignment: Text.AlignRight
+                        text: volumeRow.audio ? `${Math.round(volumeRow.level * 100)}%` : "--%"
+                        color: "#cdd6f4"
+                        font.family: "Monaspace Krypton"
+                        font.pixelSize: 11
+                      }
                     }
                   }
                 }
-                Text {
-                  text: section.current?.audio ? `${Math.round(section.current.audio.volume * 100)}%` : "--%"
-                  color: "#cdd6f4"
-                  font.family: "Monaspace Krypton"
-                  font.pixelSize: 11
+                Button {
+                  id: channelsButton
+                  visible: section.hasChannelControls
+                  Layout.alignment: Qt.AlignTop
+                  Layout.preferredWidth: 32
+                  Layout.preferredHeight: 32
+                  padding: 0
+                  hoverEnabled: true
+                  Accessible.name: section.showChannels ? "Show overall volume" : "Show channels"
+                  ToolTip.visible: hovered
+                  ToolTip.text: Accessible.name
+                  background: Rectangle {
+                    radius: 5
+                    color: channelsButton.hovered || section.showChannels ? "#45475a" : "transparent"
+                  }
+                  contentItem: Text {
+                    text: "CH"
+                    color: section.showChannels ? "#fab387" : "#a6adc8"
+                    font.family: "Monaspace Krypton"
+                    font.pixelSize: 11
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                  }
+                  onClicked: section.showChannels = !section.showChannels
                 }
                 Button {
                   id: boostButton
+                  Layout.alignment: Qt.AlignTop
                   Layout.preferredWidth: 32
                   Layout.preferredHeight: 32
                   padding: 0
