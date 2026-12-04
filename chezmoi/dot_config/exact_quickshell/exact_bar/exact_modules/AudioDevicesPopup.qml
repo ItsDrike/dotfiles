@@ -16,6 +16,118 @@ PopupWindow {
   required property var setBoostCap
   required property bool boostReady
   property var boostSection: null
+  property var dropdownSection: null
+  property bool micPanel: false
+  property string micState: "idle"
+  property string micError: ""
+  property var micWave: []
+  property real micPosition: 0
+  property double micPlayStarted: 0
+  property bool micCommandPending: false
+
+  function updateMicPosition() {
+    if (micState === "playing") {
+      const now = Date.now()
+      micPosition = Math.min(micWave.length / 10, micPosition + Math.max(0, now - micPlayStarted) / 1000)
+      micPlayStarted = now
+      waveform.requestPaint()
+    }
+  }
+
+  function closeMicTest() {
+    micPanel = false
+    micStart.stop()
+    if (micProcess.running) micProcess.signal(15)
+    micState = "idle"
+    micWave = []
+    micPosition = 0
+    micCommandPending = false
+    waveform.requestPaint()
+  }
+
+  Timer {
+    interval: 50
+    repeat: true
+    running: root.micPanel && root.micState === "playing"
+    onTriggered: root.updateMicPosition()
+  }
+
+  Process {
+    id: micProcess
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: data => {
+        const prefix = "lavfi.astats.Overall.Peak_level="
+        if (data.startsWith(prefix)) {
+          const db = Number(data.substring(prefix.length))
+          const samples = root.micWave.slice()
+          samples.push(Number.isFinite(db) ? Math.min(1, Math.pow(10, db / 20)) : 0)
+          root.micWave = samples.slice(-300)
+          waveform.requestPaint()
+        } else if (data === "READY") {
+          if (root.micState === "playing" || root.micState === "paused") {
+            root.micPosition = root.micWave.length / 10
+            waveform.requestPaint()
+          }
+          root.micCommandPending = false
+          root.micState = "ready"
+        } else if (data === "PLAYING") {
+          root.micPlayStarted = Date.now()
+          root.micCommandPending = false
+          root.micState = "playing"
+        } else if (data === "PAUSED") {
+          root.updateMicPosition()
+          root.micCommandPending = false
+          root.micState = "paused"
+        } else if (data.startsWith("ERROR ")) {
+          root.updateMicPosition()
+          root.micCommandPending = false
+          root.micError = data.substring(6)
+          root.micState = "error"
+        }
+      }
+    }
+    stderr: SplitParser { onRead: data => { if (data.trim()) root.micError = data } }
+    onExited: (code, status) => {
+      if (root.micPanel && root.micState !== "idle" && root.micState !== "starting" && root.micState !== "error") {
+        root.micError = root.micError || "Microphone test stopped unexpectedly"
+        root.micState = "error"
+      }
+    }
+  }
+
+  Timer {
+    id: micStart
+    interval: 100
+    repeat: true
+    onTriggered: {
+      if (!root.micPanel || !root.boostSection?.current) { stop(); return }
+      if (root.boostSection.captureProcessRunning || micProcess.running) return
+      stop()
+      micProcess.command = ["bash", decodeURIComponent(Qt.resolvedUrl("mic-test.sh").toString().replace(/^file:\/\//, "")), root.boostSection.current.name]
+      micProcess.running = true
+      root.micState = "recording"
+    }
+  }
+
+  function channelName(channel): string {
+    const names = {
+      "Mono": "MONO", "Front Center": "FC", "Front Left": "FL", "Front Right": "FR",
+      "Front Left Center": "FLC", "Front Right Center": "FRC", "Front Left Wide": "FLW", "Front Right Wide": "FRW",
+      "Front Center High": "FCH", "Front Left High": "FLH", "Front Right High": "FRH",
+      "Low Frequency Effects": "LFE", "Low Frequency Effects 2": "LFE2", "Low Frequency Effects Left": "LLFE", "Low Frequency Effects Right": "RLFE",
+      "Side Left": "SL", "Side Right": "SR", "Rear Center": "RC", "Rear Left": "RL", "Rear Right": "RR",
+      "Rear Left Center": "RLC", "Rear Right Center": "RRC", "Top Center": "TC", "Top Front Center": "TFC",
+      "Top Front Left": "TFL", "Top Front Right": "TFR", "Top Front Left Center": "TFLC", "Top Front Right Center": "TFRC",
+      "Top Side Left": "TSL", "Top Side Right": "TSR", "Top Rear Center": "TRC", "Top Rear Left": "TRL", "Top Rear Right": "TRR",
+      "Bottom Center": "BC", "Bottom Left Center": "BLC", "Bottom Right Center": "BRC"
+    }
+    return names[PwAudioChannel.toString(channel)] || ""
+  }
+
+  function isBluetooth(node): bool {
+    return node?.properties?.["device.api"] === "bluez5" || (node?.name || "").startsWith("bluez_")
+  }
 
   function deviceGlyph(node): string {
     if (!node) return ""
@@ -24,37 +136,67 @@ PopupWindow {
     const icon = (props["device.icon-name"] || "").toLowerCase()
     if (form === "headphone" || form === "headphones" || form === "headset" || icon.includes("headphone") || icon.includes("headset"))
       return Components.NerdGlyphs.headphones
-    if (props["device.api"] === "bluez5" || (node.name || "").startsWith("bluez_"))
+    if (isBluetooth(node))
       return Components.NerdGlyphs.bluetooth
     return node.isSink ? Components.NerdGlyphs.audioDevice : Components.NerdGlyphs.microphone
   }
 
   onVisibleChanged: {
-    if (!visible) boostSection = null
+    if (!visible) { dropdownSection = null; closeMicTest(); boostSection = null }
   }
 
   color: "transparent"
   grabFocus: true
   implicitWidth: 380
-  implicitHeight: 450
+  implicitHeight: Math.ceil(Math.max(panel.height, (dropdownSection?.menuItem.y ?? 0) + (dropdownSection?.menuItem.height ?? 0)))
+  mask: Region {
+    item: panel
+    Region {
+      x: root.dropdownSection?.menuItem.x ?? 0
+      y: root.dropdownSection?.menuItem.y ?? 0
+      width: root.dropdownSection?.menuItem.width ?? 0
+      height: root.dropdownSection?.menuItem.height ?? 0
+    }
+  }
+
+  Item {
+    id: dropdownLayer
+    anchors.fill: parent
+    z: 2
+  }
 
   PwObjectTracker {
     objects: Pipewire.nodes.values
   }
 
   Rectangle {
-    anchors.fill: parent
+    id: panel
+    width: parent.width
+    height: 450
     radius: 8
     color: "#1e1e2e"
     border.color: "#585b70"
 
+    TapHandler {
+      onPressedChanged: {
+        if (!pressed || !root.dropdownSection) return
+        const selector = root.dropdownSection.selectorItem
+        if (!selector.contains(selector.mapFromItem(parent, point.position)))
+          root.dropdownSection = null
+      }
+    }
+
     ColumnLayout {
+      id: controls
       anchors.fill: parent
       anchors.margins: 14
       spacing: 10
       enabled: !boostOverlay.visible
       focus: true
-      Keys.onEscapePressed: root.visible = false
+      Keys.onEscapePressed: {
+        if (root.dropdownSection) root.dropdownSection = null
+        else root.visible = false
+      }
 
       Text {
         text: "AUDIO DEVICES"
@@ -65,6 +207,7 @@ PopupWindow {
       }
 
       ScrollView {
+        id: sectionsScroll
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
@@ -81,11 +224,24 @@ PopupWindow {
               required property int index
               required property string modelData
               readonly property bool sink: index === 0
-              property bool expanded: false
+              readonly property bool expanded: root.dropdownSection === section
+              readonly property alias selectorItem: selector
+              readonly property alias menuItem: deviceMenu
               readonly property var current: sink ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource
               property bool previewEnabled: false
               property string captureTarget: ""
               property bool captureFailed: false
+              property bool testFailed: false
+              readonly property var channelMap: Array.from(current?.audio?.channels || [], channel => root.channelName(channel))
+              readonly property bool testRunning: testProcess.running
+              readonly property bool captureProcessRunning: captureProcess.running
+              function testChannel(index) {
+                const map = channelMap
+                const expressions = map.map((_, i) => i === index ? "0.1*sin(2*PI*440*t)" : "0").join("|")
+                testFailed = false
+                testProcess.command = ["bash", "-o", "pipefail", "-c", 'ffmpeg -v error -f lavfi -i "$1" -af "afade=t=in:st=0:d=0.02,afade=t=out:st=0.38:d=0.02" -f s16le -acodec pcm_s16le - | pw-play --target "$2" --properties "{ node.dont-fallback = true node.dont-move = true }" --raw --rate 48000 --channels "$3" --channel-map "$4" --format s16 --volume 0.3 -', "speaker-test", `aevalsrc=${expressions}:s=48000:d=0.4`, current.name, String(map.length), map.join(",")]
+                testProcess.running = true
+              }
               property real capturePeak: 0
               property real captureWindowPeak: 0
               property real captureDisplayedPeak: 0
@@ -98,7 +254,9 @@ PopupWindow {
                 && (current?.name || "").startsWith("alsa_input.")
               onCurrentChanged: {
                 if (current && current.name !== captureTarget) previewEnabled = false
-                if (root.boostSection === section) root.boostSection = null
+                if (root.boostSection === section) { root.closeMicTest(); root.boostSection = null }
+                testProcess.running = false
+                testFailed = false
               }
               Connections {
                 target: root
@@ -113,7 +271,7 @@ PopupWindow {
                 id: peakMonitor
                 node: section.current
                 enabled: root.visible && !!section.current?.ready && !!section.current?.audio
-                  && (section.sink || section.automaticInput)
+                  && (section.sink || (section.automaticInput && !root.micPanel))
                 property real windowPeak: 0
                 property real displayedPeak: 0
                 onPeakChanged: windowPeak = Math.max(windowPeak, peak)
@@ -153,6 +311,19 @@ PopupWindow {
                 }
               }
 
+              Process {
+                id: testProcess
+                stderr: SplitParser {
+                  onRead: data => console.warn(`Speaker test: ${data}`)
+                }
+                onExited: (exitCode, exitStatus) => {
+                  if (exitCode !== 0) {
+                    console.warn(`Speaker test exited with code ${exitCode}`)
+                    section.testFailed = true
+                  }
+                }
+              }
+
               Timer {
                 interval: 500
                 repeat: true
@@ -173,6 +344,7 @@ PopupWindow {
                 font.bold: true
               }
               Rectangle {
+                id: selector
                 Layout.fillWidth: true
                 implicitHeight: 34
                 radius: 5
@@ -214,7 +386,100 @@ PopupWindow {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: section.expanded = !section.expanded
+                  onClicked: {
+                    root.dropdownSection = section.expanded ? null : section
+                  }
+                }
+                Rectangle {
+                  id: deviceMenu
+                  // Share the panel's input grab, extending only the menu's hit area.
+                  parent: dropdownLayer
+                  visible: section.expanded
+                  x: controls.x + sectionsScroll.x + selector.x
+                  y: controls.y + sectionsScroll.y + section.y + selector.y + selector.height - sectionsScroll.contentItem.contentY
+                  width: selector.width
+                  height: Math.max(1, Math.min(deviceList.implicitHeight, 280))
+                  color: "#1e1e2e"
+                  border.color: "#585b70"
+
+                  MouseArea { anchors.fill: parent }
+
+                  ScrollView {
+                    anchors.fill: parent
+                    anchors.leftMargin: 5
+                    anchors.rightMargin: 5
+                    focus: true
+                    Keys.onEscapePressed: root.dropdownSection = null
+                    clip: true
+                    contentWidth: availableWidth
+
+                    ColumnLayout {
+                      id: deviceList
+                      width: parent.width
+                      spacing: 3
+
+                      Repeater {
+                        model: Pipewire.nodes
+                        delegate: Rectangle {
+                          id: device
+                          required property var modelData
+                          readonly property var node: modelData
+                          readonly property bool available: !!node?.ready && !!node?.audio && !node.isStream && node.isSink === section.sink
+                          visible: available
+                          Layout.fillWidth: true
+                          Layout.preferredHeight: visible ? 32 : 0
+                          radius: 5
+                          color: node === section.current ? "#45475a" : deviceMouse.containsMouse ? "#313244" : "#181825"
+
+                          Text {
+                            id: selectionMark
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: device.node === section.current ? "●" : "○"
+                            color: "#cdd6f4"
+                            font.pixelSize: 11
+                          }
+                          Text {
+                            id: deviceIcon
+                            anchors.left: selectionMark.right
+                            anchors.leftMargin: 7
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.deviceGlyph(device.node)
+                            color: "#fab387"
+                            font.family: "Symbols Nerd Font Mono"
+                            font.pixelSize: 14
+                          }
+                          Text {
+                            anchors.left: deviceIcon.right
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 9
+                            text: device.node?.description || device.node?.name || "Unknown device"
+                            elide: Text.ElideRight
+                            color: "#cdd6f4"
+                            font.family: "Monaspace Krypton"
+                            font.pixelSize: 11
+                          }
+                          MouseArea {
+                            id: deviceMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                              if (!device.available) return
+                              if (section.sink)
+                                Pipewire.preferredDefaultAudioSink = device.node
+                              else
+                                Pipewire.preferredDefaultAudioSource = device.node
+                              root.dropdownSection = null
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
               RowLayout {
@@ -342,44 +607,6 @@ PopupWindow {
                   }
                 }
               }
-              CheckBox {
-                id: previewCheck
-                visible: !section.sink && !!section.current && !section.automaticInput
-                Layout.fillWidth: true
-                checked: section.previewEnabled
-                onToggled: {
-                  section.captureFailed = false
-                  section.captureTarget = checked ? (section.current?.name || "") : ""
-                  section.previewEnabled = checked
-                }
-                text: "Enable mic preview (may switch Bluetooth profiles and impair audio)"
-                spacing: 8
-                indicator: Rectangle {
-                  implicitWidth: 15
-                  implicitHeight: 15
-                  x: previewCheck.leftPadding
-                  y: (previewCheck.height - height) / 2
-                  radius: 3
-                  color: previewCheck.checked ? "#a6e3a1" : "#181825"
-                  border.color: previewCheck.checked ? "#a6e3a1" : "#6c7086"
-                  Text {
-                    anchors.centerIn: parent
-                    text: "✓"
-                    visible: previewCheck.checked
-                    color: "#1e1e2e"
-                    font.pixelSize: 12
-                    font.bold: true
-                  }
-                }
-                contentItem: Text {
-                  leftPadding: previewCheck.indicator.width + previewCheck.spacing
-                  text: previewCheck.text
-                  wrapMode: Text.Wrap
-                  color: "#f9e2af"
-                  font.family: "Monaspace Krypton"
-                  font.pixelSize: 10
-                }
-              }
               RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -407,80 +634,73 @@ PopupWindow {
                   font.pixelSize: 10
                 }
               }
-              ScrollView {
+              RowLayout {
+                visible: !section.sink && !!section.current && !section.automaticInput
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(deviceList.implicitHeight, 128)
-                visible: section.expanded
-                clip: true
-                contentWidth: availableWidth
-
-                ColumnLayout {
-                  id: deviceList
-                  width: parent.width
-                  spacing: 3
-
-                  Repeater {
-                    model: Pipewire.nodes
-                    delegate: Rectangle {
-                      id: device
-                      required property var modelData
-                      readonly property var node: modelData
-                      readonly property bool available: !!node?.ready && !!node?.audio && !node.isStream && node.isSink === section.sink
-                      visible: available
-                      Layout.fillWidth: true
-                      Layout.preferredHeight: visible ? 32 : 0
-                      radius: 5
-                      color: node === section.current ? "#45475a" : deviceMouse.containsMouse ? "#313244" : "#181825"
-
-                      Text {
-                        id: selectionMark
-                        anchors.left: parent.left
-                        anchors.leftMargin: 9
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: device.node === section.current ? "●" : "○"
-                        color: "#cdd6f4"
-                        font.pixelSize: 11
-                      }
-                      Text {
-                        id: deviceIcon
-                        anchors.left: selectionMark.right
-                        anchors.leftMargin: 7
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.deviceGlyph(device.node)
-                        color: "#fab387"
-                        font.family: "Symbols Nerd Font Mono"
-                        font.pixelSize: 14
-                      }
-                      Text {
-                        anchors.left: deviceIcon.right
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 9
-                        text: device.node?.description || device.node?.name || "Unknown device"
-                        elide: Text.ElideRight
-                        color: "#cdd6f4"
-                        font.family: "Monaspace Krypton"
-                        font.pixelSize: 11
-                      }
-                      MouseArea {
-                        id: deviceMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                          if (!device.available) return
-                          if (section.sink)
-                            Pipewire.preferredDefaultAudioSink = device.node
-                          else
-                            Pipewire.preferredDefaultAudioSource = device.node
-                          section.expanded = false
-                        }
-                      }
+                spacing: 4
+                CheckBox {
+                  id: previewCheck
+                  checked: section.previewEnabled
+                  onToggled: {
+                    section.captureFailed = false
+                    section.captureTarget = checked ? (section.current?.name || "") : ""
+                    section.previewEnabled = checked
+                  }
+                  text: "Enable mic meter"
+                  spacing: 8
+                  indicator: Rectangle {
+                    implicitWidth: 15
+                    implicitHeight: 15
+                    x: previewCheck.leftPadding
+                    y: (previewCheck.height - height) / 2
+                    radius: 3
+                    color: previewCheck.checked ? "#a6e3a1" : "#181825"
+                    border.color: previewCheck.checked ? "#a6e3a1" : "#6c7086"
+                    Text {
+                      anchors.centerIn: parent
+                      text: "✓"
+                      visible: previewCheck.checked
+                      color: "#1e1e2e"
+                      font.pixelSize: 12
+                      font.bold: true
                     }
                   }
+                  contentItem: Text {
+                    leftPadding: previewCheck.indicator.width + previewCheck.spacing
+                    text: previewCheck.text
+                    wrapMode: Text.Wrap
+                    color: "#f9e2af"
+                    font.family: "Monaspace Krypton"
+                    font.pixelSize: 10
+                  }
                 }
+                Label {
+                  id: previewInfo
+                  visible: root.isBluetooth(section.current)
+                  text: "ⓘ"
+                  color: "#a6adc8"
+                  font.pixelSize: 13
+                  Accessible.name: "Microphone meter information"
+                  ToolTip {
+                    visible: infoHover.hovered
+                    width: 220
+                    background: Rectangle {
+                      color: "#313244"
+                      radius: 5
+                      border.color: "#585b70"
+                    }
+                    contentItem: Text {
+                      text: "Mic preview may switch Bluetooth to a headset profile, reducing playback quality until disabled."
+                      wrapMode: Text.Wrap
+                      color: "#cdd6f4"
+                      font.pixelSize: 11
+                    }
+                  }
+                  HoverHandler { id: infoHover }
+                }
+                Item { Layout.fillWidth: true }
               }
+
             }
           }
         }
@@ -513,9 +733,18 @@ PopupWindow {
 
           RowLayout {
             Layout.fillWidth: true
+            MicTestButton {
+              visible: root.micPanel
+              Layout.preferredWidth: 28
+              text: "Back to settings"
+              glyph: Components.NerdGlyphs.back
+              ToolTip.visible: hovered
+              ToolTip.text: text
+              onClicked: root.closeMicTest()
+            }
             Text {
               Layout.fillWidth: true
-              text: root.boostSection?.sink ? "OUTPUT DEVICE SETTINGS" : "INPUT DEVICE SETTINGS"
+              text: root.micPanel ? "TEST MICROPHONE" : root.boostSection?.sink ? "OUTPUT DEVICE SETTINGS" : "INPUT DEVICE SETTINGS"
               color: "#fab387"
               font.family: "Monospace Krypton"
               font.pixelSize: 12
@@ -527,7 +756,7 @@ PopupWindow {
               Layout.preferredHeight: 24
               padding: 0
               Accessible.name: "Close device settings"
-              Keys.onEscapePressed: root.boostSection = null
+              Keys.onEscapePressed: { root.closeMicTest(); root.boostSection = null }
               background: Rectangle {
                 radius: 5
                 color: closeSettings.hovered ? "#585b70" : "transparent"
@@ -539,10 +768,193 @@ PopupWindow {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
               }
-              onClicked: root.boostSection = null
+              onClicked: { root.closeMicTest(); root.boostSection = null }
+            }
+          }
+          Button {
+            id: micButton
+            visible: !!root.boostSection && !root.boostSection.sink && !root.micPanel
+            Layout.fillWidth: true
+            implicitHeight: 34
+            text: "Test microphone"
+            background: Rectangle {
+              radius: 5
+              color: micButton.hovered ? "#45475a" : "#393b50"
+              border.color: "#585b70"
+            }
+            contentItem: RowLayout {
+              spacing: 8
+              Components.NerdIcon { glyph: Components.NerdGlyphs.microphone; color: "#a6e3a1" }
+              Text {
+                Layout.fillWidth: true
+                text: micButton.text
+                color: "#cdd6f4"
+                font.family: "Monaspace Krypton"
+                font.pixelSize: 11
+              }
+              Text { text: "›"; color: "#a6adc8"; font.pixelSize: 18 }
+            }
+            onClicked: { root.boostSection.previewEnabled = false; root.micPanel = true }
+          }
+          ColumnLayout {
+            visible: root.micPanel
+            Layout.fillWidth: true
+            Text {
+              text: root.isBluetooth(root.boostSection?.current)
+                ? "Recording may switch Bluetooth headset profiles. Maximum 30 seconds."
+                : "Maximum recording length: 30 seconds."
+              color: "#f9e2af"
+              wrapMode: Text.Wrap
+              Layout.fillWidth: true
+              font.pixelSize: 11
+            }
+            Canvas {
+              id: waveform
+              Layout.fillWidth: true
+              Layout.preferredHeight: 70
+              onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.fillStyle = "#292b3d"
+                ctx.fillRect(0, 0, width, height)
+                ctx.strokeStyle = "#45475a"
+                ctx.lineWidth = 0.5
+                ctx.beginPath()
+                for (let x = 0; x < width; x += width / 6) {
+                  ctx.moveTo(x, 0)
+                  ctx.lineTo(x, height)
+                }
+                for (let y = height / 4; y < height; y += height / 4) {
+                  ctx.moveTo(0, y)
+                  ctx.lineTo(width, y)
+                }
+                ctx.stroke()
+                ctx.lineWidth = 1
+                ctx.strokeStyle = "#a6e3a1"
+                ctx.beginPath()
+                const samples = root.micWave
+                for (let i = 0; i < samples.length; ++i) {
+                  const x = i * width / 300
+                  const h = Math.max(1, samples[i] * height / 2)
+                  ctx.moveTo(x, height / 2 - h)
+                  ctx.lineTo(x, height / 2 + h)
+                }
+                ctx.stroke()
+                if (["playing", "paused", "ready"].includes(root.micState)) {
+                  // Approximate output latency; actual buffering varies by device.
+                  const position = root.micState === "ready" ? root.micPosition : Math.max(0, root.micPosition - 0.15)
+                  const x = Math.min(samples.length, position * 10) * width / 300
+                  ctx.strokeStyle = "#f9e2af"
+                  ctx.beginPath()
+                  ctx.moveTo(x, 0)
+                  ctx.lineTo(x, height)
+                  ctx.stroke()
+                }
+              }
+            }
+            RowLayout {
+              MicTestButton {
+                text: root.micState === "recording" ? "Stop" : "Record"
+                glyph: root.micState === "recording" ? Components.NerdGlyphs.stop : Components.NerdGlyphs.record
+                foreground: root.micState === "recording" ? "#cdd6f4" : "#f38ba8"
+                ToolTip.visible: hovered
+                ToolTip.text: text
+                enabled: root.micState !== "starting" && root.micState !== "stopping" && root.micState !== "playing" && root.micState !== "paused" && !!root.boostSection?.current?.name
+                onClicked: {
+                  if (root.micState === "recording") {
+                    root.micState = "stopping"
+                    micProcess.write("stop\n")
+                  } else {
+                    if (micProcess.running) micProcess.signal(15)
+                    root.boostSection.previewEnabled = false
+                    root.micWave = []
+                    root.micPosition = 0
+                    waveform.requestPaint()
+                    root.micError = ""
+                    root.micState = "starting"
+                    micStart.start()
+                  }
+                }
+              }
+              MicTestButton {
+                text: root.micState === "playing" ? "Pause" : root.micState === "paused" ? "Resume" : "Play"
+                glyph: root.micState === "playing" ? Components.NerdGlyphs.pause : Components.NerdGlyphs.play
+                ToolTip.visible: hovered
+                ToolTip.text: text
+                enabled: !root.micCommandPending && ["ready", "playing", "paused"].includes(root.micState)
+                onClicked: {
+                  root.micCommandPending = true
+                  if (root.micState === "ready") {
+                    root.micPosition = 0
+                    waveform.requestPaint()
+                    micProcess.write("play\n")
+                  } else {
+                    micProcess.write(root.micState === "playing" ? "pause\n" : "resume\n")
+                  }
+                }
+              }
+              Text {
+                text: root.micState
+                color: "#cdd6f4"
+                font.pixelSize: 11
+              }
+            }
+            Text {
+              visible: root.micError !== ""
+              text: root.micError
+              color: "#f38ba8"
+              wrapMode: Text.Wrap
+              Layout.fillWidth: true
+              font.pixelSize: 10
             }
           }
           Text {
+            visible: !!root.boostSection?.sink && root.boostSection.channelMap.length > 0 && root.boostSection.channelMap.every(name => name !== "")
+            Layout.topMargin: 8
+            text: "Test speakers"
+            color: "#cdd6f4"
+            font.family: "Monospace Krypton"
+            font.pixelSize: 13
+            font.bold: true
+          }
+          Flow {
+            Layout.fillWidth: true
+            visible: !!root.boostSection?.sink && root.boostSection.channelMap.length > 0 && root.boostSection.channelMap.every(name => name !== "" && name !== "UNK" && name !== "NA")
+            spacing: 5
+            Repeater {
+              model: root.boostSection?.channelMap || []
+              delegate: Button {
+                id: channelButton
+                required property int index
+                required property string modelData
+                text: modelData
+                enabled: !!root.boostSection && !root.boostSection.testRunning && !!root.boostSection.current?.ready
+                implicitWidth: Math.max(42, channelLabel.implicitWidth + 18)
+                implicitHeight: 25
+                Accessible.name: `Test ${modelData} speaker`
+                background: Rectangle { radius: 4; color: channelButton.hovered ? "#6c7086" : "#45475a" }
+                contentItem: Text {
+                  id: channelLabel
+                  text: channelButton.text
+                  color: "#cdd6f4"
+                  font.family: "Monaspace Krypton"
+                  font.pixelSize: 10
+                  horizontalAlignment: Text.AlignHCenter
+                  verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: root.boostSection.testChannel(index)
+              }
+            }
+            Text {
+              visible: !!root.boostSection?.testFailed
+              text: "Speaker test failed"
+              color: "#f38ba8"
+              font.pixelSize: 10
+            }
+          }
+
+          Text {
+            visible: !root.micPanel
             Layout.topMargin: 6
             text: "Max volume override"
             color: "#cdd6f4"
@@ -552,6 +964,7 @@ PopupWindow {
           }
           Text {
             Layout.fillWidth: true
+            visible: !root.micPanel
             text: root.boostSection ? `${Math.round(root.boostCap(root.boostSection.current) * 100)}%` : "--%"
             color: "#cdd6f4"
             font.family: "Monospace Krypton"
@@ -560,6 +973,7 @@ PopupWindow {
           }
           Slider {
             id: boostSlider
+            visible: !root.micPanel
             Layout.fillWidth: true
             implicitHeight: 32
             leftPadding: 8
@@ -606,6 +1020,7 @@ PopupWindow {
           }
           RowLayout {
             Layout.fillWidth: true
+            visible: !root.micPanel
             Button {
               id: resetButton
               text: "Reset to 100%"
