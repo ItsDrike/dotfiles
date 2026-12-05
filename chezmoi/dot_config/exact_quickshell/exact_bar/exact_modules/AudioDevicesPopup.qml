@@ -187,6 +187,12 @@ PopupWindow {
     id: dropdownLayer
     anchors.fill: parent
     z: 2
+
+    MouseArea {
+      anchors.fill: parent
+      enabled: root.dropdownSection !== null
+      onClicked: root.dropdownSection = null
+    }
   }
 
   PwObjectTracker {
@@ -202,15 +208,6 @@ PopupWindow {
     radius: 8
     color: "#1e1e2e"
     border.color: "#585b70"
-
-    TapHandler {
-      onPressedChanged: {
-        if (!pressed || !root.dropdownSection) return
-        const selector = root.dropdownSection.selectorItem
-        if (!selector.contains(selector.mapFromItem(parent, point.position)))
-          root.dropdownSection = null
-      }
-    }
 
     ColumnLayout {
       id: controls
@@ -423,93 +420,31 @@ PopupWindow {
                     root.dropdownSection = section.expanded ? null : section
                   }
                 }
-                Rectangle {
+                DropdownMenu {
                   id: deviceMenu
-                  // Share the panel's input grab, extending only the menu's hit area.
-                  parent: dropdownLayer
+                  selector: selector
+                  overlayLayer: dropdownLayer
                   visible: section.expanded
-                  x: controls.x + sectionsScroll.x + selector.x
-                  y: controls.y + sectionsScroll.y + section.y + selector.y + selector.height - sectionsScroll.contentItem.contentY
-                  width: selector.width
-                  height: Math.max(1, Math.min(deviceList.implicitHeight, 280))
-                  color: "#1e1e2e"
-                  border.color: "#585b70"
-
-                  MouseArea { anchors.fill: parent }
-
-                  ScrollView {
-                    anchors.fill: parent
-                    anchors.leftMargin: 5
-                    anchors.rightMargin: 5
-                    focus: true
-                    Keys.onEscapePressed: root.dropdownSection = null
-                    clip: true
-                    contentWidth: availableWidth
-
-                    ColumnLayout {
-                      id: deviceList
-                      width: parent.width
-                      spacing: 3
-
-                      Repeater {
-                        model: Pipewire.nodes
-                        delegate: Rectangle {
-                          id: device
-                          required property var modelData
-                          readonly property var node: modelData
-                          readonly property bool available: !!node?.ready && !!node?.audio && !node.isStream && node.isSink === section.sink
-                          visible: available
-                          Layout.fillWidth: true
-                          Layout.preferredHeight: visible ? 32 : 0
-                          radius: 5
-                          color: node === section.current ? "#45475a" : deviceMouse.containsMouse ? "#313244" : "#181825"
-
-                          Text {
-                            id: selectionMark
-                            anchors.left: parent.left
-                            anchors.leftMargin: 9
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: device.node === section.current ? "●" : "○"
-                            color: "#cdd6f4"
-                            font.pixelSize: 11
-                          }
-                          Text {
-                            id: deviceIcon
-                            anchors.left: selectionMark.right
-                            anchors.leftMargin: 7
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.deviceGlyph(device.node)
-                            color: "#fab387"
-                            font.family: "Symbols Nerd Font Mono"
-                            font.pixelSize: 14
-                          }
-                          Text {
-                            anchors.left: deviceIcon.right
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 9
-                            text: device.node?.description || device.node?.name || "Unknown device"
-                            elide: Text.ElideRight
-                            color: "#cdd6f4"
-                            font.family: "Monaspace Krypton"
-                            font.pixelSize: 11
-                          }
-                          MouseArea {
-                            id: deviceMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                              if (!device.available) return
-                              if (section.sink)
-                                Pipewire.preferredDefaultAudioSink = device.node
-                              else
-                                Pipewire.preferredDefaultAudioSource = device.node
-                              root.dropdownSection = null
-                            }
-                          }
-                        }
+                  onCloseRequested: root.dropdownSection = null
+                  content: Repeater {
+                    model: Pipewire.nodes
+                    delegate: DropdownOption {
+                      id: device
+                      required property var modelData
+                      readonly property var node: modelData
+                      readonly property bool available: !!node?.ready && !!node?.audio && !node.isStream && node.isSink === section.sink
+                      visible: available
+                      Layout.fillWidth: true
+                      Layout.preferredHeight: visible ? 32 : 0
+                      active: node === section.current
+                      glyph: root.deviceGlyph(node)
+                      text: node?.description || node?.name || "Unknown device"
+                      onClicked: {
+                        if (section.sink)
+                          Pipewire.preferredDefaultAudioSink = node
+                        else
+                          Pipewire.preferredDefaultAudioSource = node
+                        root.dropdownSection = null
                       }
                     }
                   }
@@ -857,7 +792,10 @@ PopupWindow {
               Layout.preferredHeight: 24
               padding: 0
               Accessible.name: "Close device settings"
-              Keys.onEscapePressed: { root.closeMicTest(); root.boostSection = null }
+              Keys.onEscapePressed: {
+                if (root.dropdownSection) root.dropdownSection = null
+                else { root.closeMicTest(); root.boostSection = null }
+              }
               background: Rectangle {
                 radius: 5
                 color: closeSettings.hovered ? "#585b70" : "transparent"
@@ -869,7 +807,7 @@ PopupWindow {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
               }
-              onClicked: { root.closeMicTest(); root.boostSection = null }
+              onClicked: { root.dropdownSection = null; root.closeMicTest(); root.boostSection = null }
             }
           }
           Button {
@@ -1088,6 +1026,23 @@ PopupWindow {
               text: "Speaker test failed"
               color: "#f38ba8"
               font.pixelSize: 10
+            }
+          }
+
+          Loader {
+            id: bluetoothProfiles
+            readonly property int cardId: Number(root.boostSection?.current?.properties?.["device.id"] ?? 0)
+            active: !root.micPanel && root.isBluetooth(root.boostSection?.current) && cardId > 0
+            visible: active
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            sourceComponent: BluetoothProfiles {
+              id: profilePicker
+              deviceId: bluetoothProfiles.cardId
+              overlayLayer: dropdownLayer
+              expanded: root.dropdownSection === profilePicker
+              onToggleRequested: root.dropdownSection = expanded ? null : profilePicker
+              onCloseRequested: root.dropdownSection = null
             }
           }
 
