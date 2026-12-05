@@ -111,9 +111,12 @@ Item {
               y: ((info?.at?.[1] ?? 0) - (canvas.monitorInfo?.y ?? 0)) * canvas.factor
               width: (info?.size?.[0] ?? 0) * canvas.factor
               height: (info?.size?.[1] ?? 0) * canvas.factor
-              z: info?.fullscreen === 2 ? 1 : 0
+              readonly property bool fullscreen: info?.fullscreen === 2
+              readonly property bool maximized: info?.fullscreen === 1
+              z: fullscreen || maximized ? 1 : 0
               color: "#45475a"
               border.color: "#89b4fa"
+              border.width: fullscreen || maximized ? 2 : 1
               radius: 2
               clip: true
 
@@ -126,6 +129,47 @@ Item {
                   || (appClass && Quickshell.iconPath(appClass, true))
                   || (initialClass && Quickshell.iconPath(initialClass, true))
                   || Quickshell.iconPath("application-x-executable", true) || ""
+              }
+
+              Repeater {
+                model: parent.fullscreen || parent.maximized ? 4 : 0
+
+                Item {
+                  id: corner
+                  required property int index
+                  width: 18
+                  height: 18
+                  x: index % 2 === 0 ? 3 : parent.width - width - 3
+                  y: index < 2 ? 3 : parent.height - height - 3
+
+                  Canvas {
+                    anchors.fill: parent
+                    onPaint: {
+                      const ctx = getContext("2d")
+                      ctx.reset()
+                      ctx.translate(corner.index % 2 === 0 ? 0 : width, corner.index < 2 ? 0 : height)
+                      ctx.scale(corner.index % 2 === 0 ? 1 : -1, corner.index < 2 ? 1 : -1)
+                      ctx.strokeStyle = "#89b4fa"
+                      ctx.lineWidth = 2
+                      ctx.lineCap = "round"
+                      ctx.lineJoin = "round"
+                      ctx.beginPath()
+                      ctx.moveTo(4, 9)
+                      ctx.lineTo(4, 4)
+                      ctx.lineTo(9, 4)
+                      if (corner.parent.fullscreen) {
+                        ctx.moveTo(4, 4)
+                        ctx.lineTo(12, 12)
+                      }
+                      ctx.stroke()
+                    }
+
+                    Connections {
+                      target: corner.parent
+                      function onFullscreenChanged(): void { parent.requestPaint() }
+                    }
+                  }
+                }
               }
 
               Column {
@@ -143,8 +187,9 @@ Item {
 
                 Text {
                   id: windowTitle
-                  width: parent.width
-                  visible: parent.width >= 26 && parent.parent.height >= 40 && text.length > 0
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: Math.max(0, parent.width - 8)
+                  visible: width >= 18 && parent.parent.height >= 40 && text.length > 0
                   text: parent.parent.info?.title ?? ""
                   elide: Text.ElideRight
                   horizontalAlignment: Text.AlignHCenter
