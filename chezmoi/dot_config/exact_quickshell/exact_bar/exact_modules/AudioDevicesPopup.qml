@@ -20,10 +20,17 @@ PopupWindow {
   property bool micPanel: false
   property string micState: "idle"
   property string micError: ""
+  property string micFile: ""
+  property string micSaveMessage: ""
   property var micWave: []
   property real micPosition: 0
   property double micPlayStarted: 0
   property bool micCommandPending: false
+
+  function micTime(seconds): string {
+    const total = Math.floor(seconds)
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
+  }
 
   function updateMicPosition() {
     if (micState === "playing") {
@@ -40,6 +47,8 @@ PopupWindow {
     if (micProcess.running) micProcess.signal(15)
     micState = "idle"
     micWave = []
+    micFile = ""
+    micSaveMessage = ""
     micPosition = 0
     micCommandPending = false
     waveform.requestPaint()
@@ -62,9 +71,10 @@ PopupWindow {
           const db = Number(data.substring(prefix.length))
           const samples = root.micWave.slice()
           samples.push(Number.isFinite(db) ? Math.min(1, Math.pow(10, db / 20)) : 0)
-          root.micWave = samples.slice(-300)
+          root.micWave = samples
           waveform.requestPaint()
-        } else if (data === "READY") {
+        } else if (data.startsWith("READY ")) {
+          root.micFile = data.substring(6)
           if (root.micState === "playing" || root.micState === "paused") {
             root.micPosition = root.micWave.length / 10
             waveform.requestPaint()
@@ -95,6 +105,20 @@ PopupWindow {
       }
     }
   }
+
+  Process {
+    id: micSave
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: data => {
+        if (data === "READY") { root.visible = false; micSave.write("open\n") }
+        else if (data === "SAVED") saveNotification.command = ["notify-send", "Microphone recording", "Recording saved"]
+        else if (data.startsWith("ERROR ")) saveNotification.command = ["notify-send", "Microphone recording", data.substring(6)]
+        if (data === "SAVED" || data.startsWith("ERROR ")) saveNotification.running = true
+      }
+    }
+  }
+  Process { id: saveNotification }
 
   Timer {
     id: micStart
@@ -877,9 +901,8 @@ PopupWindow {
             visible: root.micPanel
             Layout.fillWidth: true
             Text {
-              text: root.isBluetooth(root.boostSection?.current)
-                ? "Recording may switch Bluetooth headset profiles. Maximum 30 seconds."
-                : "Maximum recording length: 30 seconds."
+              visible: root.isBluetooth(root.boostSection?.current)
+              text: "Recording may switch Bluetooth headset profiles."
               color: "#f9e2af"
               wrapMode: Text.Wrap
               Layout.fillWidth: true
@@ -910,8 +933,12 @@ PopupWindow {
                 ctx.strokeStyle = "#a6e3a1"
                 ctx.beginPath()
                 const samples = root.micWave
-                for (let i = 0; i < samples.length; ++i) {
-                  const x = i * width / 300
+                const position = root.micState === "ready" ? root.micPosition : Math.max(0, root.micPosition - 0.15)
+                const start = ["playing", "paused", "ready"].includes(root.micState)
+                  ? Math.min(Math.max(0, samples.length - 300), Math.max(0, position * 10 - 150))
+                  : Math.max(0, samples.length - 300)
+                for (let i = Math.floor(start); i < Math.min(samples.length, start + 300); ++i) {
+                  const x = (i - start) * width / 300
                   const h = Math.max(1, samples[i] * height / 2)
                   ctx.moveTo(x, height / 2 - h)
                   ctx.lineTo(x, height / 2 + h)
@@ -919,8 +946,7 @@ PopupWindow {
                 ctx.stroke()
                 if (["playing", "paused", "ready"].includes(root.micState)) {
                   // Approximate output latency; actual buffering varies by device.
-                  const position = root.micState === "ready" ? root.micPosition : Math.max(0, root.micPosition - 0.15)
-                  const x = Math.min(samples.length, position * 10) * width / 300
+                  const x = (Math.min(samples.length, position * 10) - start) * width / 300
                   ctx.strokeStyle = "#f9e2af"
                   ctx.beginPath()
                   ctx.moveTo(x, 0)
@@ -936,7 +962,7 @@ PopupWindow {
                 foreground: root.micState === "recording" ? "#cdd6f4" : "#f38ba8"
                 ToolTip.visible: hovered
                 ToolTip.text: text
-                enabled: root.micState !== "starting" && root.micState !== "stopping" && root.micState !== "playing" && root.micState !== "paused" && !!root.boostSection?.current?.name
+                enabled: root.micState !== "starting" && root.micState !== "stopping" && root.micState !== "playing" && !!root.boostSection?.current?.name
                 onClicked: {
                   if (root.micState === "recording") {
                     root.micState = "stopping"
@@ -945,6 +971,8 @@ PopupWindow {
                     if (micProcess.running) micProcess.signal(15)
                     root.boostSection.previewEnabled = false
                     root.micWave = []
+                    root.micFile = ""
+                    root.micSaveMessage = ""
                     root.micPosition = 0
                     waveform.requestPaint()
                     root.micError = ""
@@ -970,11 +998,44 @@ PopupWindow {
                   }
                 }
               }
+              MicTestButton {
+                text: "Save recording"
+                glyph: "\uf019"
+                ToolTip.visible: hovered
+                ToolTip.text: text
+                enabled: !micSave.running && !!root.micFile && ["ready", "playing", "paused"].includes(root.micState)
+                onClicked: {
+                  root.micSaveMessage = ""
+                  micSave.command = ["python3", decodeURIComponent(Qt.resolvedUrl("mic-save.py").toString().replace(/^file:\/\//, "")), root.micFile]
+                  micSave.running = true
+                }
+              }
+              Item { Layout.fillWidth: true }
+              Rectangle {
+                width: 6
+                height: 6
+                radius: 3
+                color: root.micState === "recording" ? "#f38ba8" : root.micState === "playing" ? "#a6e3a1" : "#6c7086"
+              }
               Text {
-                text: root.micState
-                color: "#cdd6f4"
+                text: root.micState.charAt(0).toUpperCase() + root.micState.slice(1)
+                color: "#a6adc8"
                 font.pixelSize: 11
               }
+              Text {
+                text: root.micTime(root.micState === "playing" || root.micState === "paused" ? root.micPosition : root.micWave.length / 10)
+                color: "#cdd6f4"
+                font.family: "Monaspace Krypton"
+                font.pixelSize: 11
+              }
+            }
+            Text {
+              visible: !!root.micSaveMessage
+              text: root.micSaveMessage
+              color: "#a6adc8"
+              font.pixelSize: 11
+              wrapMode: Text.Wrap
+              Layout.fillWidth: true
             }
             Text {
               visible: root.micError !== ""
