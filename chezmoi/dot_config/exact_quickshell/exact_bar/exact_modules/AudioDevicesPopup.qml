@@ -3,11 +3,13 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Services.Pipewire
 import Quickshell.Io
+import Quickshell.Widgets
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import qs.components as Components
 import "AudioBoost.js" as AudioBoost
+import "AudioRouting.js" as AudioRouting
 
 PopupWindow {
   id: root
@@ -18,9 +20,109 @@ PopupWindow {
   property var boostSection: null
   property var dropdownSection: null
   property bool devicesTab: false
+  property bool applicationsTab: false
   property var cards: []
   property string cardsError: ""
   property bool micPanel: false
+  property var streamGroups: [[], []]
+  property bool groupingAlive: true
+  property string routingError: ""
+  property var routingMetadata: ({})
+  property bool routingMonitoring: false
+
+  Process {
+    id: metadataMonitor
+    command: ["stdbuf", "-oL", "pw-metadata", "-m", "-n", "default"]
+    running: root.visible && root.applicationsTab
+    stdout: SplitParser {
+      onRead: data => {
+        if (data.startsWith('Found "default" metadata ')) root.routingMonitoring = true
+        else root.routingMetadata = AudioRouting.update(root.routingMetadata, data)
+      }
+    }
+    onRunningChanged: if (!running) { root.routingMonitoring = false; root.routingMetadata = ({}) }
+    onExited: { root.routingMonitoring = false; root.routingMetadata = ({}) }
+  }
+
+  function selectStreamDevice(stream, device, sink) {
+    if (routingProcess.running) return
+    const streamId = String(stream?.id ?? "")
+    const serial = device === null ? "-1" : String(device?.properties?.["object.serial"] ?? "")
+    if (!stream?.ready || !stream.audio || !stream.isStream
+        || stream.properties?.["media.class"] !== (sink ? "Stream/Output/Audio" : "Stream/Input/Audio")
+        || (device !== null && (!device?.ready || !device.audio || device.isStream || device.isSink !== sink))
+        || !/^\d+$/.test(streamId) || !/^(?:-1|\d+)$/.test(serial)) {
+      routingError = "Cannot select this device: stream or device is unavailable."
+      return
+    }
+    routingError = ""
+    routingProcess.command = ["pw-metadata", "-n", "default", "--", streamId, "target.object", serial, "Spa:Id"]
+    routingProcess.running = true
+  }
+
+  Process {
+    id: routingProcess
+    stderr: StdioCollector { id: routingStderr }
+    onExited: (code, status) => {
+      if (code !== 0 || status !== 0)
+        root.routingError = "Could not change stream device" + (routingStderr.text.trim() ? `: ${routingStderr.text.trim()}` : ".")
+    }
+  }
+
+  function scheduleStreamGroups() {
+    if (groupingAlive) groupingTimer.restart()
+  }
+
+  function rebuildStreamGroups() {
+    const groups = [[], []]
+    for (const node of Pipewire.nodes.values) {
+      if (!node?.ready || !node.audio || !node.isStream) continue
+      const props = node.properties || {}
+      if ((props["application.name"] === "Quickshell Peak Detect" && props["media.name"] === "Peak detect")
+          || props["application.name"] === "Quickshell Stream Meter") continue
+      const section = props["media.class"] === "Stream/Output/Audio" ? 0
+        : props["media.class"] === "Stream/Input/Audio" ? 1 : -1
+      if (section < 0) continue
+      const desktop = props["application.desktop-file"]
+      const appId = props["application.id"]
+      const binary = props["application.process.binary"]
+      const key = desktop ? `desktop:${desktop.replace(/\.desktop$/, "")}`
+        : appId ? `id:${appId}` : binary ? `binary:${binary}` : null
+      let group = key === null ? null : groups[section].find(item => item.key === key)
+      if (!group) {
+        group = { key: key, nodes: [] }
+        groups[section].push(group)
+      }
+      group.nodes.push(node)
+    }
+    streamGroups = groups
+  }
+
+  Timer {
+    id: groupingTimer
+    interval: 0
+    onTriggered: if (root.groupingAlive) root.rebuildStreamGroups()
+  }
+  Component.onDestruction: { groupingAlive = false; groupingTimer.stop() }
+
+  Instantiator {
+    model: Pipewire.nodes
+    delegate: QtObject {
+      required property var modelData
+      readonly property bool ready: !!modelData?.ready && !!modelData?.audio && !!modelData?.isStream
+      readonly property string mediaClass: modelData?.properties?.["media.class"] || ""
+      readonly property string desktop: modelData?.properties?.["application.desktop-file"] || ""
+      readonly property string appId: modelData?.properties?.["application.id"] || ""
+      readonly property string binary: modelData?.properties?.["application.process.binary"] || ""
+      onReadyChanged: root.scheduleStreamGroups()
+      onMediaClassChanged: root.scheduleStreamGroups()
+      onDesktopChanged: root.scheduleStreamGroups()
+      onAppIdChanged: root.scheduleStreamGroups()
+      onBinaryChanged: root.scheduleStreamGroups()
+      Component.onCompleted: root.scheduleStreamGroups()
+      Component.onDestruction: root.scheduleStreamGroups()
+    }
+  }
 
   function refreshCards() {
     if (!cardsQuery.running) cardsQuery.running = true
@@ -222,12 +324,15 @@ PopupWindow {
   PwObjectTracker {
     objects: Pipewire.nodes.values
   }
+  PwObjectTracker {
+    objects: Pipewire.linkGroups.values
+  }
 
   Rectangle {
     id: panel
     width: parent.width
     readonly property int padding: 14
-    readonly property real naturalHeight: 2 * padding + heading.implicitHeight + 2 * controls.spacing + 40 + (root.devicesTab ? cardList.implicitHeight : sections.implicitHeight)
+    readonly property real naturalHeight: 2 * padding + heading.implicitHeight + 2 * controls.spacing + 40 + (root.devicesTab ? cardList.implicitHeight : root.applicationsTab ? applicationSections.implicitHeight : sections.implicitHeight)
     height: Math.ceil(Math.max(Math.min(naturalHeight, 450), boostOverlay.visible ? settingsCard.height + 2 * padding : 0))
     radius: 8
     color: "#1e1e2e"
@@ -264,12 +369,12 @@ PopupWindow {
           anchors.margins: 3
           spacing: 3
           Repeater {
-            model: ["Controls", "Devices"]
+            model: ["Controls", "Applications", "Devices"]
             delegate: Rectangle {
               id: audioTab
               required property int index
               required property string modelData
-              readonly property bool selected: root.devicesTab === (index === 1)
+              readonly property bool selected: index === (root.devicesTab ? 2 : root.applicationsTab ? 1 : 0)
               Layout.fillWidth: true
               Layout.fillHeight: true
               radius: 4
@@ -289,7 +394,8 @@ PopupWindow {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                   root.dropdownSection = null
-                  root.devicesTab = audioTab.index === 1
+                  root.devicesTab = audioTab.index === 2
+                  root.applicationsTab = audioTab.index === 1
                   if (root.devicesTab) root.refreshCards()
                 }
               }
@@ -346,8 +452,322 @@ PopupWindow {
       }
 
       ScrollView {
+        id: applicationsScroll
+        visible: root.applicationsTab
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentWidth: availableWidth
+        contentHeight: applicationSections.implicitHeight
+        clip: true
+
+        ColumnLayout {
+          id: applicationSections
+          width: applicationsScroll.availableWidth
+          spacing: 12
+          Text {
+            Layout.fillWidth: true
+            visible: root.routingError !== ""
+            text: root.routingError
+            color: "#f38ba8"
+            font.pixelSize: 10
+            wrapMode: Text.Wrap
+          }
+          Repeater {
+            model: ["PLAYBACK", "RECORDING"]
+            delegate: ColumnLayout {
+              id: appSection
+              required property int index
+              required property string modelData
+              readonly property var groups: root.streamGroups[index]
+              Layout.fillWidth: true
+              spacing: 6
+              Text {
+                text: appSection.modelData
+                color: "#fab387"
+                font.family: "Monaspace Krypton"
+                font.pixelSize: 12
+                font.bold: true
+              }
+              Text {
+                visible: appSection.groups.length === 0
+                text: appSection.index === 0 ? "No playback streams" : "No recording streams"
+                color: "#a6adc8"
+                font.family: "Monaspace Krypton"
+                font.pixelSize: 11
+              }
+              Repeater {
+                model: appSection.groups
+                delegate: ColumnLayout {
+                  id: appGroup
+                  required property var modelData
+                  readonly property var firstNode: modelData.nodes[0]
+                  readonly property string name: firstNode?.properties?.["application.name"] || firstNode?.description || firstNode?.name || "Unknown application"
+                  readonly property string iconSource: {
+                    const props = firstNode?.properties || {}
+                    const explicitIcon = props["application.icon-name"]
+                    if (explicitIcon) {
+                      const path = Quickshell.iconPath(explicitIcon, true)
+                      if (path) return path
+                    }
+                    const desktopId = props["application.desktop-file"]
+                    const entry = (desktopId && DesktopEntries.byId(desktopId.replace(/\.desktop$/, "")))
+                      || (props["application.id"] && DesktopEntries.heuristicLookup(props["application.id"]))
+                      || (props["application.process.binary"] && DesktopEntries.heuristicLookup(props["application.process.binary"]))
+                      || (props["application.name"] && DesktopEntries.heuristicLookup(props["application.name"]))
+                    return entry?.icon ? Quickshell.iconPath(entry.icon, true) : ""
+                  }
+                  Layout.fillWidth: true
+                  Layout.bottomMargin: 8
+                  spacing: 2
+                  RowLayout {
+                    Layout.fillWidth: true
+                    IconImage {
+                      id: streamIcon
+                      visible: appGroup.iconSource !== "" && streamIcon.status === Image.Ready
+                      source: appGroup.iconSource
+                      implicitSize: 16
+                    }
+                    Text {
+                      Layout.fillWidth: true
+                      text: appGroup.name
+                      color: "#cdd6f4"
+                      font.family: "Monaspace Krypton"
+                      font.pixelSize: 11
+                      elide: Text.ElideRight
+                    }
+                  }
+                  Repeater {
+                    model: appGroup.modelData.nodes
+                    delegate: ColumnLayout {
+                      id: stream
+                      required property var modelData
+                      readonly property var node: modelData
+                      readonly property bool available: !!node?.ready && !!node?.audio && node.isStream
+                        && node.properties?.["media.class"] === (appSection.index === 0 ? "Stream/Output/Audio" : "Stream/Input/Audio")
+                      readonly property string name: appGroup.name
+                      readonly property string mediaName: node?.properties?.["media.name"] || ""
+                      readonly property var preference: AudioRouting.preference(root.routingMetadata, node, root.routingMonitoring)
+                      readonly property bool expanded: root.dropdownSection === stream
+                      readonly property alias menuItem: streamDeviceMenu
+                      readonly property var devices: {
+                        const result = []
+                        for (const group of Pipewire.linkGroups.values) {
+                          if (group.state === PwLinkState.Error || group.state === PwLinkState.Unlinked) continue
+                          const other = appSection.index === 0
+                            ? (group.source === node ? group.target : null)
+                            : (group.target === node ? group.source : null)
+                          if (other?.ready && other.audio && !other.isStream
+                              && other.isSink === (appSection.index === 0) && !result.includes(other)) result.push(other)
+                        }
+                        return result
+                      }
+                      property real peak: 0
+                      Process {
+                        id: streamMeter
+                        command: ["python3", decodeURIComponent(Qt.resolvedUrl("stream-meter.py").toString().replace(/^file:\/\//, "")), String(stream.node?.properties?.["object.serial"] || "")]
+                        running: root.visible && root.applicationsTab && appSection.index === 0 && stream.available
+                        stdout: SplitParser {
+                          onRead: data => { const value = Number(data); if (Number.isFinite(value)) stream.peak = value }
+                        }
+                        onRunningChanged: if (!running) stream.peak = 0
+                        onExited: stream.peak = 0
+                      }
+                      Component.onDestruction: if (root.dropdownSection === stream) root.dropdownSection = null
+                      visible: available
+                      Layout.fillWidth: true
+                      Layout.bottomMargin: available ? 8 : 0
+                      spacing: 2
+                      Text {
+                        Layout.fillWidth: true
+                        visible: stream.mediaName !== "" && stream.mediaName !== stream.name
+                        text: stream.mediaName
+                        color: "#a6adc8"
+                        font.family: "Monaspace Krypton"
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                        ToolTip.visible: truncated && mediaHover.hovered
+                        ToolTip.text: text
+                        HoverHandler { id: mediaHover }
+                      }
+                      Rectangle {
+                        id: streamSelector
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: 5
+                        color: streamSelectorMouse.containsMouse ? "#45475a" : "#313244"
+                        Text {
+                          anchors.left: parent.left
+                          anchors.right: streamArrow.left
+                          anchors.leftMargin: 9
+                          anchors.rightMargin: 6
+                          anchors.verticalCenter: parent.verticalCenter
+                          text: (stream.preference.kind === "follow" ? "Follow default" : stream.preference.kind === "pinned" ? "Pinned" : "Preference unknown")
+                            + " · " + (stream.devices.length === 0 ? "No direct device" : stream.devices.length > 1 ? "Multiple devices" : (stream.devices[0].description || stream.devices[0].name || "Unknown device"))
+                          color: "#cdd6f4"
+                          font.family: "Monaspace Krypton"
+                          font.pixelSize: 10
+                          elide: Text.ElideRight
+                        }
+                        Text {
+                          id: streamArrow
+                          anchors.right: parent.right
+                          anchors.rightMargin: 9
+                          anchors.verticalCenter: parent.verticalCenter
+                          text: stream.expanded ? "▲" : "▼"
+                          color: "#fab387"
+                          font.pixelSize: 10
+                        }
+                        MouseArea {
+                          id: streamSelectorMouse
+                          anchors.fill: parent
+                          hoverEnabled: true
+                          enabled: stream.available && !routingProcess.running
+                          cursorShape: Qt.PointingHandCursor
+                          onClicked: root.dropdownSection = stream.expanded ? null : stream
+                        }
+                        DropdownMenu {
+                          id: streamDeviceMenu
+                          selector: streamSelector
+                          overlayLayer: dropdownLayer
+                          visible: stream.expanded
+                          onCloseRequested: root.dropdownSection = null
+                          content: [
+                            DropdownOption {
+                              Layout.fillWidth: true
+                              Layout.preferredHeight: 32
+                              active: stream.preference.kind === "follow"
+                              text: "Follow default"
+                              onClicked: {
+                                root.selectStreamDevice(stream.node, null, appSection.index === 0)
+                                root.dropdownSection = null
+                              }
+                            },
+                            Repeater {
+                            model: Pipewire.nodes
+                            delegate: DropdownOption {
+                              required property var modelData
+                              readonly property var node: modelData
+                              readonly property bool available: !!node?.ready && !!node?.audio && !node.isStream && node.isSink === (appSection.index === 0)
+                              visible: available
+                              Layout.fillWidth: true
+                              Layout.preferredHeight: visible ? 32 : 0
+                              active: AudioRouting.matches(stream.preference, node)
+                              glyph: root.deviceGlyph(node)
+                              text: node?.description || node?.name || "Unknown device"
+                              onClicked: {
+                                root.selectStreamDevice(stream.node, node, appSection.index === 0)
+                                root.dropdownSection = null
+                              }
+                            }
+                            }
+                          ]
+                        }
+                      }
+                  RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                      id: streamMute
+                      Layout.preferredWidth: 32
+                      Layout.preferredHeight: 32
+                      padding: 0
+                      hoverEnabled: true
+                      enabled: stream.available
+                      Accessible.name: (stream.node?.audio?.muted ? "Unmute " : "Mute ") + stream.name
+                      ToolTip.visible: hovered
+                      ToolTip.text: Accessible.name
+                      background: Rectangle { radius: 5; color: streamMute.hovered ? "#45475a" : "#313244" }
+                      contentItem: Text {
+                        text: appSection.index === 0
+                          ? (stream.node?.audio?.muted ? Components.NerdGlyphs.speakerMuted : Components.NerdGlyphs.speakerHigh)
+                          : (stream.node?.audio?.muted ? Components.NerdGlyphs.microphoneMuted : Components.NerdGlyphs.microphone)
+                        color: "#fab387"
+                        font.family: "Symbols Nerd Font Mono"
+                        font.pixelSize: 15
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                      }
+                      onClicked: if (stream.node?.ready && stream.node?.audio) stream.node.audio.muted = !stream.node.audio.muted
+                    }
+                    ColumnLayout {
+                      Layout.fillWidth: true
+                      spacing: 0
+                    Slider {
+                      id: streamSlider
+                      Layout.fillWidth: true
+                      implicitHeight: 32
+                      leftPadding: 8
+                      rightPadding: 8
+                      from: 0
+                      to: Math.max(1, stream.node?.audio?.volume ?? 0)
+                      value: stream.node?.audio?.volume ?? 0
+                      enabled: stream.available
+                      Accessible.name: stream.name + " volume"
+                      background: Rectangle {
+                        x: streamSlider.leftPadding
+                        y: (streamSlider.height - height) / 2
+                        width: streamSlider.availableWidth
+                        height: 6
+                        radius: height / 2
+                        color: "#45475a"
+                        Rectangle {
+                          x: streamSlider.mirrored ? streamSlider.visualPosition * parent.width : 0
+                          width: (streamSlider.mirrored ? 1 - streamSlider.visualPosition : streamSlider.visualPosition) * parent.width
+                          height: parent.height
+                          radius: parent.radius
+                          color: stream.node?.audio?.muted ? "#6c7086" : "#fab387"
+                        }
+                      }
+                      handle: Rectangle {
+                        x: streamSlider.leftPadding + streamSlider.visualPosition * streamSlider.availableWidth - width / 2
+                        y: (streamSlider.height - height) / 2
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        radius: width / 2
+                        color: stream.node?.audio?.muted ? "#6c7086" : "#fab387"
+                      }
+                      onMoved: {
+                        if (!stream.node?.ready || !stream.node?.audio) return
+                        stream.node.audio.volume = value
+                        stream.node.audio.muted = false
+                      }
+                    }
+                    Rectangle {
+                      visible: appSection.index === 0
+                      Layout.fillWidth: true
+                      Layout.leftMargin: streamSlider.leftPadding
+                      Layout.rightMargin: streamSlider.rightPadding
+                      implicitHeight: 3
+                      radius: height / 2
+                      color: "#45475a"
+                      Rectangle {
+                        width: parent.width * Math.max(0, Math.min(1, stream.peak))
+                        height: parent.height
+                        radius: parent.radius
+                        color: "#a6e3a1"
+                      }
+                    }
+                    }
+                    Text {
+                      Layout.preferredWidth: 36
+                      horizontalAlignment: Text.AlignRight
+                      text: `${Math.round((stream.node?.audio?.volume ?? 0) * 100)}%`
+                      color: "#cdd6f4"
+                      font.family: "Monaspace Krypton"
+                      font.pixelSize: 11
+                    }
+                  }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      ScrollView {
         id: sectionsScroll
-        visible: !root.devicesTab
+        visible: !root.devicesTab && !root.applicationsTab
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
@@ -384,7 +804,7 @@ PopupWindow {
                 const map = channelMap
                 const expressions = map.map((_, i) => i === index ? "0.1*sin(2*PI*440*t)" : "0").join("|")
                 testFailed = false
-                testProcess.command = ["bash", "-o", "pipefail", "-c", 'ffmpeg -v error -f lavfi -i "$1" -af "afade=t=in:st=0:d=0.02,afade=t=out:st=0.38:d=0.02" -f s16le -acodec pcm_s16le - | pw-play --target "$2" --properties "{ node.dont-fallback = true node.dont-move = true }" --raw --rate 48000 --channels "$3" --channel-map "$4" --format s16 --volume 0.3 -', "speaker-test", `aevalsrc=${expressions}:s=48000:d=0.4`, current.name, String(map.length), map.join(",")]
+                testProcess.command = ["bash", "-o", "pipefail", "-c", 'ffmpeg -v error -f lavfi -i "$1" -af "afade=t=in:st=0:d=0.02,afade=t=out:st=0.38:d=0.02" -f s16le -acodec pcm_s16le - | pw-play --target "$2" --properties "{ node.dont-fallback = true node.dont-move = true }" --raw --rate 48000 --channels "$3" --channel-map "$4" --format s16 --volume 0.7 -', "speaker-test", `aevalsrc=${expressions}:s=48000:d=0.4`, current.name, String(map.length), map.join(",")]
                 testProcess.running = true
               }
               property real capturePeak: 0
@@ -572,7 +992,6 @@ PopupWindow {
 
                 Button {
                   id: muteButton
-                  Layout.alignment: Qt.AlignTop
                   Layout.preferredWidth: 32
                   Layout.preferredHeight: 32
                   padding: 0
@@ -705,6 +1124,31 @@ PopupWindow {
                       }
                     }
                   }
+                  Rectangle {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: (section.showChannels ? 32 : 0) + 8
+                    Layout.rightMargin: 42
+                    implicitHeight: 3
+                    radius: height / 2
+                    color: "#45475a"
+                    Rectangle {
+                      width: parent.width * (section.meterEnabled ? Math.max(0, Math.min(1, section.meterPeak)) : 0)
+                      height: parent.height
+                      radius: parent.radius
+                      color: section.sink ? "#89b4fa" : "#a6e3a1"
+                      Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
+                    }
+                    Text {
+                      x: parent.width + 10
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: 58
+                      horizontalAlignment: Text.AlignRight
+                      text: section.captureFailed ? "Error" : !section.meterEnabled ? "-- dB" : section.meterDisplayedPeak <= 0 ? "−∞ dB" : `${Math.round(20 * Math.log10(section.meterDisplayedPeak))} dB`
+                      color: "#a6adc8"
+                      font.family: "Monaspace Krypton"
+                      font.pixelSize: 10
+                    }
+                  }
                 }
                 Button {
                   id: channelsButton
@@ -756,33 +1200,6 @@ PopupWindow {
                     root.boostSection = section
                     boostSlider.forceActiveFocus()
                   }
-                }
-              }
-              RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                  Layout.fillWidth: true
-                  implicitHeight: 3
-                  radius: height / 2
-                  color: "#45475a"
-
-                  Rectangle {
-                    width: parent.width * (section.meterEnabled ? Math.max(0, Math.min(1, section.meterPeak)) : 0)
-                    height: parent.height
-                    radius: parent.radius
-                    color: section.sink ? "#89b4fa" : "#a6e3a1"
-                    Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutQuad } }
-                  }
-                }
-                Text {
-                  Layout.preferredWidth: 58
-                  horizontalAlignment: Text.AlignRight
-                  text: section.captureFailed ? "Error" : !section.meterEnabled ? "-- dB" : section.meterDisplayedPeak <= 0 ? "−∞ dB" : `${Math.round(20 * Math.log10(section.meterDisplayedPeak))} dB`
-                  color: "#a6adc8"
-                  font.family: "Monaspace Krypton"
-                  font.pixelSize: 10
                 }
               }
               RowLayout {
