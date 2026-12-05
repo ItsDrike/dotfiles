@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Widgets
 import QtQuick
 
 Item {
@@ -30,6 +31,7 @@ Item {
       focusWorkspace(((current - 1 + direction + 9) % 9) + 1)
     }
   }
+
 
   Row {
     id: slots
@@ -79,36 +81,17 @@ Item {
           onWheel: event => root.scroll(event.angleDelta.y)
         }
 
-        PopupWindow {
-          anchor.item: slot
-          anchor.edges: Edges.Bottom
-          anchor.gravity: Edges.Bottom
-          visible: pointer.containsMouse
-          color: "transparent"
-          implicitWidth: tooltip.implicitWidth + 24
-          implicitHeight: tooltip.implicitHeight + 16
-
-          Rectangle {
-            anchors.fill: parent
-            radius: 8
-            color: "#1e1e2e"
-            border.color: "#585b70"
-
-            Text {
-              id: tooltip
-              anchors.centerIn: parent
-              text: `Workspace ${slot.workspaceId}\nMonitor: ${slot.workspace?.monitor?.name ?? "None"}\nWindows: ${slot.windowCount}\nFullscreen: ${slot.workspace?.hasFullscreen ? "Yes" : "No"}`
-              font.family: "Monaspace Krypton"
-              font.pixelSize: 12
-              lineHeight: 1.2
-              color: "#cdd6f4"
-            }
-          }
+        WorkspacePreview {
+          monitor: root.monitor
+          anchorItem: slot
+          hoverPointer: pointer
+          workspace: slot.workspace
         }
       }
     }
 
     Item {
+      id: scratchpadSlot
       width: visible ? 24 : 0
       height: 30
       visible: root.scratchpadOpenAnywhere || (root.scratchpad?.toplevels.values.length ?? 0) > 0
@@ -122,10 +105,19 @@ Item {
       }
 
       MouseArea {
+        id: scratchpadPointer
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: Hyprland.dispatch('hl.dsp.workspace.toggle_special("")')
         onWheel: event => root.scroll(event.angleDelta.y)
+      }
+
+      WorkspacePreview {
+        monitor: root.monitor
+        anchorItem: scratchpadSlot
+        hoverPointer: scratchpadPointer
+        workspace: root.scratchpad
       }
     }
   }
