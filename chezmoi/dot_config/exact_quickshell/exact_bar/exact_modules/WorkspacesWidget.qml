@@ -10,6 +10,9 @@ Item {
   required property ShellScreen screen
   readonly property var monitor: Hyprland.monitorFor(screen)
   property real wheelRemainder: 0
+  readonly property var scratchpad: Hyprland.workspaces.values.find(w => w.name === "special:special") ?? null
+  readonly property bool scratchpadOpen: monitor?.lastIpcObject?.specialWorkspace?.name === "special:special"
+  readonly property bool scratchpadOpenAnywhere: Hyprland.monitors.values.some(m => m.lastIpcObject?.specialWorkspace?.name === "special:special")
 
   implicitWidth: slots.implicitWidth
   implicitHeight: 30
@@ -31,7 +34,7 @@ Item {
   Row {
     id: slots
     anchors.verticalCenter: parent.verticalCenter
-    spacing: 2
+    spacing: root.scratchpadOpenAnywhere || (root.scratchpad?.toplevels.values.length ?? 0) > 0 ? 1 : 2
 
     Repeater {
       model: 9
@@ -46,7 +49,7 @@ Item {
         readonly property bool focused: workspace?.focused ?? false
         readonly property int windowCount: workspace?.toplevels.values.length ?? 0
 
-        width: 26
+        width: root.scratchpadOpenAnywhere || (root.scratchpad?.toplevels.values.length ?? 0) > 0 ? 24 : 26
         height: 30
 
         Rectangle {
@@ -102,6 +105,27 @@ Item {
             }
           }
         }
+      }
+    }
+
+    Item {
+      width: visible ? 24 : 0
+      height: 30
+      visible: root.scratchpadOpenAnywhere || (root.scratchpad?.toplevels.values.length ?? 0) > 0
+
+      Text {
+        anchors.centerIn: parent
+        text: "S"
+        font.family: "Monaspace Krypton"
+        font.pixelSize: 14
+        color: root.scratchpadOpen ? "#89b4fa" : "#6c7086"
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Hyprland.dispatch('hl.dsp.workspace.toggle_special("")')
+        onWheel: event => root.scroll(event.angleDelta.y)
       }
     }
   }
