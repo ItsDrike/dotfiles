@@ -13,6 +13,8 @@ ColumnLayout {
   property int activeProfile: -1
   property string queryError: ""
   property string switchError: ""
+  property bool showUnavailable: false
+  signal profileChanged()
   required property Item overlayLayer
   property bool expanded: false
   readonly property alias selectorItem: selector
@@ -37,7 +39,7 @@ ColumnLayout {
           const params = device.info.params
           root.queryError = ""
           root.activeProfile = params.Profile?.[0]?.index ?? -1
-          root.profiles = (params.EnumProfile ?? []).filter(profile => profile.name !== "off").map(profile => {
+          root.profiles = (params.EnumProfile ?? []).map(profile => {
             const codec = profile.description?.match(/, codec ([^)]+)\)$/)?.[1]
             return {
               index: profile.index,
@@ -48,23 +50,24 @@ ColumnLayout {
           })
         } catch (_) {
           root.profiles = []
-          root.queryError = "Could not read Bluetooth profiles."
+          root.queryError = "Could not read device profiles."
         }
       }
     }
-    onExited: code => { if (code !== 0) root.queryError = "Could not read Bluetooth profiles." }
+    onExited: code => { if (code !== 0) root.queryError = "Could not read device profiles." }
   }
 
   Process {
     id: changeProfile
     onExited: code => {
-      if (code !== 0) root.switchError = "Could not switch Bluetooth profiles."
+      if (code !== 0) root.switchError = "Could not switch device profile."
       root.refresh()
+      root.profileChanged()
     }
   }
 
   Text {
-    text: "Bluetooth codec"
+    text: "Profile"
     color: "#cdd6f4"
     font.family: "Monaspace Krypton"
     font.pixelSize: 13
@@ -77,7 +80,7 @@ ColumnLayout {
     implicitHeight: 32
     enabled: root.profiles.length > 0 && !changeProfile.running
     text: root.selected ? `${root.selected.group} · ${root.selected.name}` : query.running ? "Loading profiles…" : "Choose a profile"
-    Accessible.name: `Bluetooth codec: ${text}`
+    Accessible.name: `Device profile: ${text}`
     onClicked: {
       if (!root.expanded) root.refresh()
       root.toggleRequested()
@@ -123,6 +126,8 @@ ColumnLayout {
         required property int index
         required property var modelData
         Layout.fillWidth: true
+        visible: row.modelData.available || root.showUnavailable || row.modelData.index === root.activeProfile
+        Layout.preferredHeight: visible ? implicitHeight : 0
         spacing: 0
 
         Text {
@@ -138,8 +143,9 @@ ColumnLayout {
         DropdownOption {
           Layout.fillWidth: true
           active: row.modelData.index === root.activeProfile
-          text: row.modelData.name
-          enabled: row.modelData.available && !query.running && !changeProfile.running
+          unavailable: !row.modelData.available
+          text: row.modelData.name + (row.modelData.available ? "" : " (unavailable)")
+          enabled: (row.modelData.available || root.showUnavailable) && !query.running && !changeProfile.running
           onClicked: {
             root.closeRequested()
             if (active) return
@@ -149,6 +155,38 @@ ColumnLayout {
           }
         }
       }
+    }
+  }
+
+  CheckBox {
+    id: unavailableCheck
+    text: "Show unavailable profiles"
+    checked: root.showUnavailable
+    onToggled: root.showUnavailable = checked
+    spacing: 8
+    indicator: Rectangle {
+      implicitWidth: 15
+      implicitHeight: 15
+      x: unavailableCheck.leftPadding
+      y: (unavailableCheck.height - height) / 2
+      radius: 3
+      color: unavailableCheck.checked ? "#a6e3a1" : "#181825"
+      border.color: unavailableCheck.checked ? "#a6e3a1" : "#6c7086"
+      Text {
+        anchors.centerIn: parent
+        text: "✓"
+        visible: unavailableCheck.checked
+        color: "#1e1e2e"
+        font.pixelSize: 12
+        font.bold: true
+      }
+    }
+    contentItem: Text {
+      leftPadding: unavailableCheck.indicator.width + unavailableCheck.spacing
+      text: unavailableCheck.text
+      color: "#cdd6f4"
+      font.family: "Monaspace Krypton"
+      font.pixelSize: 10
     }
   }
 

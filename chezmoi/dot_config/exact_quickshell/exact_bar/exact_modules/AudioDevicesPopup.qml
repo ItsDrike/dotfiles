@@ -17,7 +17,30 @@ PopupWindow {
   required property bool boostReady
   property var boostSection: null
   property var dropdownSection: null
+  property bool devicesTab: false
+  property var cards: []
+  property string cardsError: ""
   property bool micPanel: false
+
+  function refreshCards() {
+    if (!cardsQuery.running) cardsQuery.running = true
+  }
+
+  Process {
+    id: cardsQuery
+    command: ["pw-dump"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          root.cards = JSON.parse(text).filter(object => object.type === "PipeWire:Interface:Device" && object.info?.props?.["media.class"] === "Audio/Device")
+          root.cardsError = ""
+        } catch (_) {
+          root.cardsError = "Could not read audio devices."
+        }
+      }
+    }
+    onExited: code => { if (code !== 0) root.cardsError = "Could not read audio devices." }
+  }
   property string micState: "idle"
   property string micError: ""
   property string micFile: ""
@@ -167,6 +190,7 @@ PopupWindow {
 
   onVisibleChanged: {
     if (!visible) { dropdownSection = null; closeMicTest(); boostSection = null }
+    else if (devicesTab) refreshCards()
   }
 
   color: "transparent"
@@ -203,7 +227,7 @@ PopupWindow {
     id: panel
     width: parent.width
     readonly property int padding: 14
-    readonly property real naturalHeight: 2 * padding + heading.implicitHeight + controls.spacing + sections.implicitHeight
+    readonly property real naturalHeight: 2 * padding + heading.implicitHeight + 2 * controls.spacing + 40 + (root.devicesTab ? cardList.implicitHeight : sections.implicitHeight)
     height: Math.ceil(Math.max(Math.min(naturalHeight, 450), boostOverlay.visible ? settingsCard.height + 2 * padding : 0))
     radius: 8
     color: "#1e1e2e"
@@ -230,8 +254,100 @@ PopupWindow {
         font.bold: true
       }
 
+      Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 34
+        radius: 6
+        color: "#181825"
+        RowLayout {
+          anchors.fill: parent
+          anchors.margins: 3
+          spacing: 3
+          Repeater {
+            model: ["Controls", "Devices"]
+            delegate: Rectangle {
+              id: audioTab
+              required property int index
+              required property string modelData
+              readonly property bool selected: root.devicesTab === (index === 1)
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              radius: 4
+              color: selected ? "#45475a" : audioTabMouse.containsMouse ? "#313244" : "transparent"
+              Text {
+                anchors.centerIn: parent
+                text: audioTab.modelData
+                color: audioTab.selected ? "#cdd6f4" : "#a6adc8"
+                font.family: "Monaspace Krypton"
+                font.pixelSize: 11
+                font.bold: true
+              }
+              MouseArea {
+                id: audioTabMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  root.dropdownSection = null
+                  root.devicesTab = audioTab.index === 1
+                  if (root.devicesTab) root.refreshCards()
+                }
+              }
+            }
+          }
+        }
+      }
+
+      ScrollView {
+        id: cardsScroll
+        visible: root.devicesTab
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentWidth: availableWidth
+        contentHeight: cardList.implicitHeight
+        clip: true
+        ColumnLayout {
+          id: cardList
+          width: cardsScroll.availableWidth
+          spacing: 12
+          Text {
+            visible: root.cardsError !== "" || (!cardsQuery.running && root.cards.length === 0)
+            text: root.cardsError || "No audio devices found"
+            color: "#a6adc8"
+            font.pixelSize: 11
+          }
+          Repeater {
+            model: root.cards
+            delegate: ColumnLayout {
+              required property var modelData
+              Layout.fillWidth: true
+              Text {
+                Layout.fillWidth: true
+                text: parent.modelData.info.props["device.description"] || parent.modelData.info.props["device.name"] || "Audio device"
+                color: "#fab387"
+                font.family: "Monaspace Krypton"
+                font.pixelSize: 12
+                font.bold: true
+                elide: Text.ElideRight
+              }
+              BluetoothProfiles {
+                id: cardPicker
+                Layout.fillWidth: true
+                deviceId: parent.modelData.id
+                overlayLayer: dropdownLayer
+                expanded: root.dropdownSection === cardPicker
+                onToggleRequested: root.dropdownSection = expanded ? null : cardPicker
+                onCloseRequested: root.dropdownSection = null
+                onProfileChanged: root.refreshCards()
+              }
+            }
+          }
+        }
+      }
+
       ScrollView {
         id: sectionsScroll
+        visible: !root.devicesTab
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
@@ -1032,7 +1148,7 @@ PopupWindow {
           Loader {
             id: bluetoothProfiles
             readonly property int cardId: Number(root.boostSection?.current?.properties?.["device.id"] ?? 0)
-            active: !root.micPanel && root.isBluetooth(root.boostSection?.current) && cardId > 0
+            active: !root.micPanel && cardId > 0
             visible: active
             Layout.fillWidth: true
             Layout.topMargin: 8
@@ -1043,6 +1159,7 @@ PopupWindow {
               expanded: root.dropdownSection === profilePicker
               onToggleRequested: root.dropdownSection = expanded ? null : profilePicker
               onCloseRequested: root.dropdownSection = null
+              onProfileChanged: if (root.devicesTab) root.refreshCards()
             }
           }
 
