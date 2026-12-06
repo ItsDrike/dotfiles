@@ -23,6 +23,7 @@ Singleton {
   readonly property string batteryFull: "\udb80\udc79"
   readonly property string charging: "\uf0e7"
   readonly property string plug: "\uf1e6"
+  readonly property string plugDischarging: "\udb81\udca5"
   readonly property string warning: "\uf071"
   readonly property string cpu: "\uf2db"
   readonly property string memory: "\uefc5"

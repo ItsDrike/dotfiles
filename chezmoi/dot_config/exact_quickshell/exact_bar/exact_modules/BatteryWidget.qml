@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import Quickshell.Services.UPower
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 import qs.components as Components
+import "BatteryStatus.js" as BatteryStatus
 
 Components.Widget {
   id: root
@@ -16,6 +18,8 @@ Components.Widget {
   readonly property bool critical: discharging && percent <= 15
   readonly property bool urgent: discharging && percent <= 5
   property real warningOpacity: 1
+  property var externalPower: null
+  readonly property string status: BatteryStatus.status(critical, charging, discharging, externalPower)
   readonly property color batteryColor: critical ? "#f38ba8" : (UPower.onBattery ? "#fab387" : "#a6e3a1")
   readonly property var batteryIcons: [
     Components.NerdGlyphs.batteryEmpty, Components.NerdGlyphs.battery10,
@@ -29,6 +33,22 @@ Components.Widget {
   onCriticalChanged: {
     if (!critical)
       warningOpacity = 1
+  }
+
+  property Process powerSample: Process {
+    id: powerSample
+    // Re-enumerate each time so adapter hotplug and failed reads cannot leave stale state.
+    command: ["sh", "-c", "for d in /sys/class/power_supply/*; do [ -e \"$d\" ] || continue; if ! read -r type < \"$d/type\"; then printf '?\\n'; continue; fi; case \"$type\" in Battery) continue;; esac; if [ -e \"$d/online\" ]; then if read -r online < \"$d/online\"; then printf '%s\\n' \"$online\"; else printf '?\\n'; fi; fi; done"]
+    stdout: StdioCollector { onStreamFinished: root.externalPower = BatteryStatus.externalPower(text) }
+    onExited: function(exitCode, exitStatus) { if (exitCode !== 0 || exitStatus !== 0) root.externalPower = null }
+    Component.onCompleted: running = true
+  }
+
+  property Timer powerTimer: Timer {
+    interval: 2000
+    running: root.battery !== null
+    repeat: true
+    onTriggered: { if (!powerSample.running) powerSample.running = true }
   }
 
   Rectangle {
@@ -51,9 +71,9 @@ Components.Widget {
 
       Components.NerdIcon {
         id: statusIcon
-        visible: root.critical || root.charging || (root.battery !== null && !UPower.onBattery && !root.discharging)
-        glyph: root.critical ? Components.NerdGlyphs.warning : (root.charging ? Components.NerdGlyphs.charging : Components.NerdGlyphs.plug)
-        color: root.batteryColor
+        visible: root.status !== ""
+        glyph: root.status === "warning" ? Components.NerdGlyphs.warning : root.status === "charging" ? Components.NerdGlyphs.charging : Components.NerdGlyphs.plug
+        color: root.status === "plugDischarging" ? "#fab387" : root.batteryColor
         iconSize: 13
         Layout.fillHeight: true
         opacity: root.critical ? root.warningOpacity : 1
