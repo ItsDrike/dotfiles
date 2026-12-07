@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
 import Quickshell.Services.UPower
 import Quickshell.Io
 import QtQuick
@@ -7,8 +8,20 @@ import QtQuick.Layouts
 import qs.components as Components
 import "BatteryStatus.js" as BatteryStatus
 
-Components.Widget {
+Components.WidgetClickable {
   id: root
+
+  onClicked: popup.visible = !popup.visible
+  onBatteryChanged: if (battery === null) popup.visible = false
+  property var popup: BatteryPopup {
+    battery: root.battery
+    anchor {
+      item: root
+      edges: Edges.Bottom
+      gravity: Edges.Bottom
+      adjustment: PopupAdjustment.FlipX | PopupAdjustment.SlideX | PopupAdjustment.FlipY | PopupAdjustment.SlideY
+    }
+  }
 
   readonly property var battery: UPower.devices.values.find(device => device.ready && device.isLaptopBattery && device.isPresent) ?? null
   readonly property int percent: Math.round((battery?.percentage ?? 0) * 100)

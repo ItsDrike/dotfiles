@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Snapshot a recording, then save it using the desktop portal chooser."""
 
-from datetime import datetime
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime
+from pathlib import Path
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
         result = subprocess.run(
             ["zenity", "--file-selection", "--save", "--title=Save microphone recording",
              f"--filename={default}", "--file-filter=Audio files | *.wav"],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+            capture_output=True, check=False, env=env,
         )
         if result.returncode == 1 and not result.stderr.strip():
             print("CANCELLED", flush=True)

@@ -1302,7 +1302,7 @@ PopupWindow {
 
           RowLayout {
             Layout.fillWidth: true
-            MicTestButton {
+            PopupButton {
               visible: root.micPanel
               Layout.preferredWidth: 28
               text: "Back to settings"
@@ -1427,7 +1427,7 @@ PopupWindow {
               }
             }
             RowLayout {
-              MicTestButton {
+              PopupButton {
                 text: root.micState === "recording" ? "Stop" : "Record"
                 glyph: root.micState === "recording" ? Components.NerdGlyphs.stop : Components.NerdGlyphs.record
                 foreground: root.micState === "recording" ? "#cdd6f4" : "#f38ba8"
@@ -1452,7 +1452,7 @@ PopupWindow {
                   }
                 }
               }
-              MicTestButton {
+              PopupButton {
                 text: root.micState === "playing" ? "Pause" : root.micState === "paused" ? "Resume" : "Play"
                 glyph: root.micState === "playing" ? Components.NerdGlyphs.pause : Components.NerdGlyphs.play
                 ToolTip.visible: hovered
@@ -1469,7 +1469,7 @@ PopupWindow {
                   }
                 }
               }
-              MicTestButton {
+              PopupButton {
                 text: "Save recording"
                 glyph: "\uf019"
                 ToolTip.visible: hovered

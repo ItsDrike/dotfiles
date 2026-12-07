@@ -14,6 +14,7 @@ process = subprocess.Popen([
     "--property=application.name=Quickshell Stream Meter",
 ], stdout=subprocess.PIPE)
 try:
+    assert process.stdout is not None
     while chunk := process.stdout.read(1600):
         samples = array.array("h", chunk[:len(chunk) // 2 * 2])
         print(max(map(abs, samples), default=0) / 32768, flush=True)
