@@ -10,6 +10,19 @@
 # can be used to configure the history file directly. Between these versions,
 # Python would always have used the ~/.python_history path for this file.
 #
+# Additionally, the script solves an incompatibility between the history
+# formats used across Python interpreters. The CPython 3.4 - 3.12 interpreter
+# can be compiled with either the libedit or the GNU Readline history handler,
+# which write the history file in a different way that isn't compatible with
+# one another. This means if we're switching between python interpreters that
+# were built with different backends, we can't use the same history file. In
+# Python 3.13+ the history handler was rewritten with a custom new REPL
+# handler, which can read both formats, but writes back its custom format. This
+# custom format is mostly compatible with GNU readline. Because of this, the
+# script is actually using two history files: "${PYTHON_HISTORY}" (GNU
+# Readline) and "${PYTHON_HISTORY}-libedit", with Python 3.13 re-using the GNU
+# Readline "$PYTHON_HISTORY" file.
+#
 # I additionally skip loading this hook for IPython and bpython interactive
 # sessions, as those already have their own history handling separate from
 # Python's native one.
@@ -54,6 +67,16 @@ def configure_history() -> None:
         os.environ.get("PYTHON_HISTORY")
         or Path(os.environ.get("XDG_STATE_HOME") or "~/.local/state") / "python_history"
     ).expanduser()
+
+    # Check if Python is using the libedit backend (or the GNU readline backend)
+    # This depends on how the Python interpreter was built. Using libedit is common
+    # in pre-built distributions, but isn't always the case. The Arch Linux Python
+    # pacakge is using GNU readline.
+    #
+    # To work around this, we give libedit based Python installations their own
+    # separate history file.
+    if "libedit" in (readline.__doc__ or ""):
+        python_history = python_history.with_name(python_history.name + "-libedit")
 
     if not python_history.is_file():
         print(
