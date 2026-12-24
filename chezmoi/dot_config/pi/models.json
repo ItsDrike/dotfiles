@@ -3,7 +3,7 @@
   "providers": {
     "cli-proxy-api": {
       "name": "CLI Proxy API",
-      "baseUrl": "http://ai.home.arpa/v1",
+      "baseUrl": "https://ai.home.itsdrike.xyz/v1",
       "api": "openai-completions",
       "apiKey": "!pass show homelab/cli-proxy-api/api-key-personal",
       "authHeader": true,

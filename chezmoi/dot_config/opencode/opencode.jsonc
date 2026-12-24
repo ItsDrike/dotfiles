@@ -20,7 +20,7 @@
       ],
       "package": "@opencode/ai/providers/openai-compatible",
       "settings": {
-        "baseURL": "http://ai.home.arpa/v1",
+        "baseURL": "https://ai.home.itsdrike.xyz/v1",
       },
       "models": {
         "gpt-astra": {
