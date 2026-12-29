@@ -21,3 +21,6 @@ CopyFile /usr/local/bin/backlight 755
 # change the brightness, contrast control, input source control, audio volume,
 # etc.
 AddPackage ddcutil
+
+# Graphical application for configuring Wayland displays
+AddPackage wdisplays
