@@ -9,3 +9,4 @@ AddPackage glab # Cli tool to help work seamlessly with GitLab from the command 
 AddPackage tinyxxd # Standalone version of the hex dump utility that comes with ViM
 AddPackage uv # An extremely fast Python package installer and resolver written in Rust
 AddPackage npm # JavaScript package manager
+AddPackage zig # a general-purpose programming language and toolchain for maintaining robust, optimal, and reusable software
