@@ -15,4 +15,5 @@ AddPackage unzip # Extract and inspect ZIP archives
 AddPackage 7zip # File archiver for extremely high compression
 AddPackage unrar # The RAR uncompression program
 AddPackage rsync # A fast and versatile file copying tool for remote and local files
+AddPackage bat # Cat clone with syntax highlighting and git integration
 AddPackage chezmoi # Manage your dotfiles across multiple machines
