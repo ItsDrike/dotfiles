@@ -10,6 +10,9 @@ AddPackage mpv-mpris
 # automatically uses it to play supported video-site URLs.
 AddPackage yt-dlp
 
+# An image viewing/manipulation program
+AddPackage imagemagick
+
 # Lightweight Wayland-native image viewer with a borderless, image-only mode.
 AddPackage swayimg
 
