@@ -11,3 +11,6 @@ AddPackage grim
 
 # Simple GUI utility for editing screenshots passed to it.
 AddPackage swappy
+
+# Wayland screen recorder for wlroots based compositors
+AddPackage wf-recorder
