@@ -20,3 +20,6 @@ AddPackage swayimg
 AddPackage --foreign stremio-linux-shell
 CopyFile /usr/local/bin/stremio 755
 CopyFile /usr/local/share/applications/com.stremio.Stremio.desktop
+
+# Music streaming service
+AddPackage --foreign spotify
